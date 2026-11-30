@@ -11,7 +11,7 @@ mod_overview_ui <- function(id) {
           class = "filter-bar",
           strong("Filters:"),
           selectInput(ns("status"), "Status", choices = c("All", STATUSES), width = "170px"),
-          selectInput(ns("type"), "Type", choices = "All", width = "170px"),
+          selectInput(ns("type"), "Project type", choices = "All", width = "170px"),
           selectInput(ns("pm"), "PM", choices = "All", width = "170px"),
           selectInput(ns("pd"), "PD", choices = "All", width = "170px"),
           actionLink(ns("reset"), "Reset all")
@@ -35,22 +35,29 @@ mod_overview_ui <- function(id) {
       card_body(DT::DTOutput(ns("table")))
     ),
     card(
-      card_header(h5(class = "mb-0", "Project Timeline")),
-      card_body(plotOutput(ns("gantt"), height = "auto"))
+      card_header(
+        div(
+          class = "d-flex justify-content-between align-items-center flex-wrap gap-2",
+          h5(class = "mb-0", "Project Timeline"),
+          div(
+            class = "d-flex align-items-center gap-2 filter-inline",
+            span(class = "text-muted small", "Timeline starts"),
+            selectInput(ns("g_from"), NULL, choices = character(0), width = "150px")
+          )
+        )
+      ),
+      card_body(uiOutput(ns("gantt")))
     )
   )
 }
 
-mod_overview_server <- function(id, data_version) {
+mod_overview_server <- function(id, data_version, store) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     bump <- function() data_version(data_version() + 1)
     editing_id <- reactiveVal(NULL)
 
-    projects <- reactive({
-      data_version()
-      repo_projects()
-    })
+    projects <- store$projects
 
     filter_eq <- function(df, col, val) {
       if (is.null(val) || val == "All") return(df)
@@ -115,7 +122,7 @@ mod_overview_server <- function(id, data_version) {
         as.Date(p$start_date), as.Date(p$end_date),
         stringsAsFactors = FALSE
       )
-      names(df) <- c("#", "ID", "Project title", "Type", "Status", "PM", "PD", "Start date", "End date")
+      names(df) <- c("#", "ID", "Project title", "Project type", "Status", "PM", "PD", "Start date", "End date")
       df$ID[is.na(df$ID)] <- ""
       dt <- DT::datatable(
         df, rownames = FALSE, selection = "single",
@@ -142,18 +149,19 @@ mod_overview_server <- function(id, data_version) {
 
     # ---- add / edit ----
     project_modal <- function(title, p = NULL) {
-      types <- repo_types()
-      emps <- repo_employees()
-      people <- id_choices(emps, none = "— None —")
+      types <- store$types()
+      emps <- store$employees()
       modalDialog(
         title = title, easyClose = TRUE,
         textInput(ns("f_code"), "ID (letters and numbers only, optional)", value = p$code %or% ""),
         textInput(ns("f_name"), "Project title", value = p$name %or% ""),
-        selectInput(ns("f_type"), "Project type", choices = id_choices(types, none = "— None —"),
+        selectInput(ns("f_type"), "Project type", choices = id_choices(types, none = "\u2014 None \u2014"),
                     selected = as.character(p$project_type_id %or% "")),
         selectInput(ns("f_status"), "Status", choices = STATUSES, selected = p$status %or% "Incoming"),
-        selectInput(ns("f_pm"), "PM", choices = people, selected = as.character(p$pm_id %or% "")),
-        selectInput(ns("f_pd"), "PD", choices = people, selected = as.character(p$pd_id %or% "")),
+        selectInput(ns("f_pm"), "PM", choices = people_choices(emps, p$pm_id, "\u2014 None \u2014"),
+                    selected = as.character(p$pm_id %or% "")),
+        selectInput(ns("f_pd"), "PD", choices = people_choices(emps, p$pd_id, "\u2014 None \u2014"),
+                    selected = as.character(p$pd_id %or% "")),
         dateInput(ns("f_start"), "Start date", value = p$start_date %or% as.character(Sys.Date()),
                   format = "dd/mm/yyyy", weekstart = 1),
         dateInput(ns("f_end"), "End date", value = p$end_date %or% as.character(Sys.Date() + 90),
@@ -203,47 +211,96 @@ mod_overview_server <- function(id, data_version) {
     observeEvent(input$delete, {
       p <- selected_project()
       if (is.null(p)) return(showNotification("Select a project row first.", type = "warning"))
+      editing_id(p$id)
       showModal(modalDialog(
         title = "Delete project", easyClose = TRUE,
-        paste0("Are you sure you want to delete “", p$name, "”?"),
+        paste0("Are you sure you want to delete \u201c", p$name, "\u201d? Its role assignments are deleted too."),
         footer = tagList(modalButton("Cancel"), actionButton(ns("del_ok"), "Delete", class = "btn-danger"))
       ))
     })
     observeEvent(input$del_ok, {
-      p <- selected_project()
-      if (!is.null(p)) {
-        safe_run(repo_project_delete(p$id))
+      if (!is.null(editing_id()) && safe_run(repo_project_delete(editing_id()))) {
         removeModal()
         bump()
       }
     })
 
-    # ---- Gantt chart ----
-    output$gantt <- renderPlot({
+    # ---- Gantt chart: HTML/CSS timeline, 12 months, month names along the TOP ----
+    # Window = 12 months from "Timeline starts" (default: the earliest project start). Projects
+    # outside the window are counted in a note under the chart, never dropped silently.
+    month_floor <- function(d) as.Date(format(d, "%Y-%m-01"))
+
+    observe({
       p <- filtered()
-      if (nrow(p) == 0) {
-        plot.new()
-        text(0.5, 0.5, "No projects match the filters.", cex = 1.2, col = "#6b7280")
-        return()
-      }
-      p <- p[order(p$start_date, p$id), , drop = FALSE]
-      p$label <- paste0(ifelse(is.na(p$code) | p$code == "", "", paste0(p$code, " — ")), p$name)
-      p$y <- rev(seq_len(nrow(p)))
+      if (nrow(p) == 0) return()
+      starts <- seq(month_floor(min(as.Date(p$start_date))), month_floor(max(as.Date(p$end_date))), by = "month")
+      starts <- head(starts, 120)
+      ch <- stats::setNames(format(starts), format(starts, "%b %Y"))
+      cur <- isolate(input$g_from)
+      updateSelectInput(session, "g_from", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else ch[[1]])
+    })
 
-      par(mar = c(4, 16, 2, 2), bg = "#ffffff")
-      plot(
-        NA, xlim = range(c(as.Date(p$start_date), as.Date(p$end_date))),
-        ylim = c(0.5, nrow(p) + 0.5), yaxt = "n", xaxt = "n",
-        xlab = "", ylab = ""
+    output$gantt <- renderUI({
+      p <- filtered()
+      if (nrow(p) == 0) return(div(class = "text-center text-muted py-5", "No projects match the filters."))
+
+      p$s <- as.Date(p$start_date)
+      p$e <- as.Date(p$end_date)
+      p <- p[order(p$s, p$id), , drop = FALSE]
+      t_start <- if (is.null(input$g_from) || input$g_from == "") month_floor(min(p$s)) else month_floor(as.Date(input$g_from))
+      bounds <- seq(t_start, by = "month", length.out = 13)
+      t_end <- bounds[13] - 1
+      total <- as.numeric(t_end - t_start) + 1
+      pct <- function(d) as.numeric(d - t_start) / total * 100
+
+      inside <- p$e >= t_start & p$s <= t_end
+      hidden_n <- sum(!inside)
+      shown <- p[inside, , drop = FALSE]
+
+      months <- lapply(1:12, function(i) {
+        tags$div(class = "gantt-month", style = sprintf("left:%.3f%%;width:%.3f%%", pct(bounds[i]), pct(bounds[i + 1]) - pct(bounds[i])),
+                 format(bounds[i], "%b %y"))
+      })
+      lines <- lapply(1:12, function(i) tags$div(class = "gantt-line", style = sprintf("left:%.3f%%", pct(bounds[i]))))
+      rows <- lapply(seq_len(nrow(shown)), function(i) {
+        r <- shown[i, ]
+        s <- max(r$s, t_start)
+        e <- min(r$e, t_end)
+        width <- max(0.6, (as.numeric(e - s) + 1) / total * 100)
+        colr <- unname(STATUS_COLOURS[r$status]) %or% "#9ca3af"
+        tip <- sprintf("%s\n%s \u2013 %s\nStatus: %s", r$name, fmt_date(r$start_date), fmt_date(r$end_date), r$status)
+        tags$div(
+          class = "gantt-row",
+          tags$div(class = "gantt-label", title = r$name,
+                   if (!is.na(r$code) && nzchar(r$code)) tags$span(class = "gantt-code", r$code), r$name),
+          tags$div(class = "gantt-track",
+                   tags$div(class = "gantt-bar", title = tip,
+                            style = sprintf("left:%.3f%%;width:%.3f%%;background:%s", pct(s), width, colr)))
+        )
+      })
+
+      tags$div(
+        class = "gantt",
+        tags$div(
+          class = "gantt-scroll",
+          tags$div(
+            class = "gantt-inner",
+            tags$div(class = "gantt-head", tags$div(class = "gantt-label"), tags$div(class = "gantt-track", months)),
+            tags$div(class = "gantt-body", tags$div(class = "gantt-grid", lines), rows)
+          )
+        ),
+        tags$div(
+          class = "gantt-legend",
+          lapply(STATUSES, function(st) {
+            tags$span(class = "gantt-key", tags$span(class = "gantt-dot", style = paste0("background:", STATUS_COLOURS[[st]])), st)
+          })
+        ),
+        if (hidden_n > 0) {
+          tags$p(class = "text-muted small px-3 pb-2 mb-0",
+                 sprintf("%d project%s fall outside this 12-month window. Change \u201cTimeline starts\u201d to see them.",
+                         hidden_n, if (hidden_n == 1) "" else "s"))
+        }
       )
-      axis(2, at = p$y, labels = p$label, las = 1, cex.axis = 0.85, col.axis = "#022020", tck = 0)
-      axis.Date(1, at = seq(min(as.Date(p$start_date)), max(as.Date(p$end_date)), by = "month"), format = "%b %y", cex.axis = 0.85)
-      grid(nx = NA, ny = NULL, col = "#e5e7eb")
-
-      for (i in seq_len(nrow(p))) {
-        col <- STATUS_COLOURS[[p$status[i]]] %or% "#007d69"
-        rect(as.Date(p$start_date[i]), p$y[i] - 0.25, as.Date(p$end_date[i]), p$y[i] + 0.25, col = col, border = NA, lwd = 1)
-      }
-    }, height = function() max(250, nrow(filtered()) * 30 + 60))
+    })
   })
 }
