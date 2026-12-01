@@ -1,0 +1,43 @@
+# Daily at 04:00 UTC: exports every table from Supabase to CSV files (kept 30 days as a workflow
+# artifact). Reading the database also counts as activity, so Supabase's free plan never pauses it.
+# Set up once: GitHub repo -> Settings -> Secrets and variables -> Actions -> add the secrets
+# DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD (same values as the app; use the Session pooler host).
+name: Supabase backup
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install the PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Export tables to CSV
+        env:
+          PGHOST: ${{ secrets.DB_HOST }}
+          PGPORT: ${{ secrets.DB_PORT }}
+          PGDATABASE: ${{ secrets.DB_NAME }}
+          PGUSER: ${{ secrets.DB_USER }}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+          PGSSLMODE: require
+        run: |
+          mkdir backup
+          for t in roles employees employee_fte employee_leave org_holidays project_types role_hours projects project_assignments app_config; do
+            psql -v ON_ERROR_STOP=1 -c "\copy $t to 'backup/$t.csv' csv header"
+          done
+          ls -l backup
+
+      - name: Date stamp
+        id: stamp
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the backup for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: pentag-backup-${{ steps.stamp.outputs.date }}
+          path: backup
+          retention-days: 30

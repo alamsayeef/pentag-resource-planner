@@ -18,20 +18,19 @@ mod_project_ui <- function(id) {
   )
 }
 
-mod_project_server <- function(id, data_version) {
+mod_project_server <- function(id, data_version, store) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     bump <- function() data_version(data_version() + 1)
 
     # project dropdown follows the chosen status (and refreshes after edits elsewhere)
     observe({
-      data_version()
       st <- input$status
       if (is.null(st) || st == "") {
         updateSelectInput(session, "project", choices = c("Select a status first" = ""))
         return()
       }
-      p <- repo_projects()
+      p <- store$projects()
       p <- p[p$status == st, , drop = FALSE]
       p <- p[order(p$name), , drop = FALSE]
       labels <- ifelse(is.na(p$code) | p$code == "", p$name, paste0(p$code, " \u2014 ", p$name))
@@ -64,22 +63,20 @@ mod_project_server <- function(id, data_version) {
     })
 
     output$detail <- renderUI({
-      data_version()
       if (is.null(input$project) || input$project == "") {
         return(card(card_body(class = "text-center text-muted py-5", "Select a status and a project to see its details.")))
       }
-      d <- project_detail(as.integer(input$project))
+      d <- project_detail(as.integer(input$project), planning_data_from_store(store))
       if (is.null(d)) return(NULL)
       p <- d$project
       rows <- d$rows
-      emps <- repo_employees()
-      all_people <- id_choices(emps)
+      emps <- store$employees()
       first <- !duplicated(rows$role_id)
 
       fact <- function(label, value) div(p(class = "text-muted small mb-0", label), p(class = "fw-semibold", value %or% "\u2014"))
 
       load_cell <- function(r) {
-        if (is.na(r$available) || r$available <= 0) return(tags$td("\u2014"))
+        if (is.na(r$available) || r$available <= 0) return(tags$td(if (r$total > 0) span(class = "text-danger fw-semibold", "no capacity") else "\u2014"))
         pct <- r$total / r$available * 100
         cls <- if (pct > 100) "text-danger" else if (pct > 80) "text-warning" else "text-success"
         tags$td(class = paste("fw-semibold", cls), sprintf("%.0f%%", pct))
@@ -99,7 +96,8 @@ mod_project_server <- function(id, data_version) {
         if (r$kind == "lead") {
           tags$tr(
             lab, hrs,
-            tags$td(inline_select(ns("setlead"), sprintf("key: '%s'", r$system_key), all_people,
+            tags$td(inline_select(ns("setlead"), sprintf("key: '%s'", r$system_key),
+                                  people_choices(emps, r$employee_id),
                                   selected = as.character(r$employee_id %or% ""), placeholder = "\u2014 Not set \u2014")),
             num_cells(r), tags$td()
           )
@@ -110,7 +108,8 @@ mod_project_server <- function(id, data_version) {
           )
         } else {
           taken <- rows$employee_id[rows$role_id == r$role_id & rows$kind == "person"]
-          cand <- emps[!(emps$id %in% taken), , drop = FALSE]
+          cand <- active_only(emps)
+          cand <- cand[!(cand$id %in% taken), , drop = FALSE]
           none_yet <- !any(rows$role_id == r$role_id & rows$kind == "person")
           tags$tr(
             lab, hrs,
@@ -138,9 +137,9 @@ mod_project_server <- function(id, data_version) {
             h5(class = "mb-0", "Roles & Hours"),
             p(class = "text-muted small mb-0",
               "Pick people from the dropdown under each role; \u00d7 removes them. PM and PD are single-person roles.",
-              "Role hours come from the project type and are split equally between holders.",
-              "Available hours = FTE \u00d7 daily hours \u00d7 working days in the project window",
-              "(minus public and personal holidays).")
+              "Role hours come from the project type and are split equally between holders; a lower FTE does not change them.",
+              "Available hours = daily hours \u00d7 FTE \u00d7 working days in the project window",
+              "(minus public and personal holidays; FTE changes count from their effective date).")
           ),
           div(
             class = "table-responsive",

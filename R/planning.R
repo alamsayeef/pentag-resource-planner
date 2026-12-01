@@ -29,6 +29,7 @@ leave_to_days <- function(leave) {
 #  - role hours come from the project type
 #  - PM / PD roles (system_key) are held by the project's PM / PD only
 #  - any other role is split equally between everyone assigned to it
+#  - the hours are fixed: a lower FTE never changes the hours a role needs
 build_roster <- function(project, roles, role_hours, assignments) {
   blocks <- lapply(seq_len(nrow(roles)), function(i) {
     r <- roles[i, , drop = FALSE]
@@ -62,15 +63,39 @@ build_roster <- function(project, roles, role_hours, assignments) {
   list(blocks = blocks, entries = entries)
 }
 
-available_hours <- function(fte, hours_per_day, n_days) round(fte * hours_per_day * n_days, 2)
-
-rag_status <- function(util, available, green_max = 80, amber_max = 100) {
-  if (available <= 0) "UNAVAILABLE" else if (util > amber_max) "RED" else if (util > green_max) "AMBER" else "GREEN"
+# ---- FTE over time -----------------------------------------------------------
+# fte_hist: one row per change (effective_from, fte) for ONE employee. A change applies from its
+# date onwards and never rewrites the past. Days before the first row use the first row's FTE.
+fte_for_days <- function(days, fte_hist) {
+  if (!length(days)) return(numeric())
+  if (is.null(fte_hist) || nrow(fte_hist) == 0) return(rep(1, length(days)))
+  h <- fte_hist[order(as.Date(fte_hist$effective_from)), , drop = FALSE]
+  idx <- findInterval(as.numeric(days), as.numeric(as.Date(h$effective_from)))
+  idx[idx < 1] <- 1
+  h$fte[idx]
 }
 
-# 12 calendar months starting at the month of `earliest`
-month_window <- function(earliest, n = 12) {
-  first <- as.Date(format(as.Date(earliest), "%Y-%m-01"))
+fte_at <- function(fte_hist, date) {
+  if (is.null(fte_hist) || nrow(fte_hist) == 0) return(NA_real_)
+  fte_for_days(as.Date(date), fte_hist)[1]
+}
+
+available_hours <- function(fte, hours_per_day, n_days) round(fte * hours_per_day * n_days, 2)
+
+# Hours available over specific working days, using the FTE in force on each day
+available_hours_days <- function(days, fte_hist, hours_per_day) {
+  round(sum(fte_for_days(days, fte_hist)) * hours_per_day, 2)
+}
+
+# Traffic-light status. Someone with NO available hours who still has work is RED, not "n/a".
+rag_status <- function(util, available, green_max = 80, amber_max = 100, load = 0) {
+  if (available <= 0) return(if (load > 0) "RED" else "UNAVAILABLE")
+  if (util > amber_max) "RED" else if (util > green_max) "AMBER" else "GREEN"
+}
+
+# 12 calendar months starting at the month of `from`
+month_window <- function(from, n = 12) {
+  first <- as.Date(format(as.Date(from), "%Y-%m-01"))
   starts <- seq(first, by = "month", length.out = n)
   ends <- seq(first, by = "month", length.out = n + 1)[-1] - 1
   data.frame(key = format(starts, "%Y-%m"), label = format(starts, "%b %y"),

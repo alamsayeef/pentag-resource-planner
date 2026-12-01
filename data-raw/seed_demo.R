@@ -9,7 +9,7 @@ if (nrow(repo_employees(all = TRUE)) > 0) stop("Database already has employees -
 
 emp <- c("Employee 1", "Employee 2", "Employee 3", "Employee 4", "Employee 5", "Employee 6")
 fte <- c(1.0, 0.8, 1.0, 0.6, 1.0, 0.5)
-ids <- vapply(seq_along(emp), function(i) repo_employee_add(emp[i], paste0("employee", i, "@example.ac.uk"), fte[i]), numeric(1))
+ids <- vapply(seq_along(emp), function(i) repo_employee_add(emp[i], fte[i]), numeric(1))
 
 types <- vapply(c("Project Type 1", "Project Type 2", "Project Type 3"), repo_type_add, numeric(1))
 

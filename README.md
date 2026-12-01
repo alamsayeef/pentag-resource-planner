@@ -1,65 +1,108 @@
-# PenTAG Resource Planner (R Shiny)
+# PenTAG Resource Planner
 
-Resource and capacity planning for PenTAG, University of Exeter. R Shiny port of the React/Express app.
+Resource and capacity planning for PenTAG, University of Exeter: projects, employees, and who has the
+bandwidth to take on more work. R Shiny app, data in Supabase (PostgreSQL), hosted on shinyapps.io.
 
-## Run it on Windows
+See `SPEC.md` for the full specification and `CHANGELOG.md` for what changed.
+
+## Tabs
+
+- **Overview** - status cards, cascading filters, project grid (select a row, then Edit / Delete, or + Add project), Gantt timeline (months along the top, 12-month window you can move).
+- **Project** - choose a status, then a project: details, who holds which role, hours and load. Assign people to roles here; set the PM and PD (one person each).
+- **Employee** - one person's projects and a 12-month capacity heatmap. Choose Ongoing, Incoming, Completed, or **Ongoing + Incoming** together.
+- **Team** - every active employee x 12 months, as utilisation % or spare hours. Use it to see who is overloaded and who can take new work.
+- **Input** - employees (and FTE changes), personal holidays, public holidays, roles, hours per role per project type, and Excel import.
+
+## Run it locally (Windows)
 
 1. Install **R** (4.2 or newer) and **RStudio**.
-2. Extract this folder to `C:/pentag-resource-planner`.
-3. Double-click `pentag-resource-planner.Rproj` (opens RStudio in the right folder).
-4. In the console, once only: `source("scripts/install_packages.R")`
-5. Start the app: `shiny::runApp()`
+2. Open `pentag-resource-planner.Rproj`.
+3. Once only: `source("scripts/install_packages.R")`
+4. Start: `shiny::runApp()`
 
-The first start creates `data/pentag.sqlite` with PM, PD, Role 1-4 and UK bank holidays.
-For demo data: close the app, run `source("data-raw/seed_demo.R")`, then `shiny::runApp()` again.
-For a clean start with real data, just don't run the seed.
+With no database settings the app uses a local SQLite file (`data/pentag.sqlite`, created on first start).
+Demo data: `source("data-raw/seed_demo.R")` on an empty database.
+
+## Database: Supabase (PostgreSQL)
+
+If `DB_HOST` is set the app uses PostgreSQL, otherwise SQLite. Put these in a git-ignored `.Renviron` file in the project folder
+and restart R:
+
+```
+DB_HOST=...     DB_PORT=5432     DB_NAME=postgres
+DB_USER=...     DB_PASSWORD=...  DB_SSLMODE=require
+```
+
+- Use Supabase's **Session pooler** (or direct) connection on port 5432. Not the Transaction pooler (6543): the driver's prepared statements do not work there.
+- Pick the Supabase region nearest your users. Every query is a network round trip.
+- Tables are created automatically on first start (`sql/postgres_schema.sql`); later start-ups do one quick check.
+- **Existing database from before v1.0:** run `sql/migrations/001_v1_existing_supabase.sql` once in the Supabase SQL editor, then redeploy.
+- The migration also switches on Row Level Security, which blocks Supabase's public web API from the tables. The app connects directly and is not affected.
+
+### Daily backup (and keep-alive)
+
+`.github/workflows/backup.yml` runs every day at 04:00 UTC, exports every table to CSV and keeps the files for 30 days
+(GitHub repo -> Actions -> the run -> Artifacts). Reading the database also stops Supabase's free plan pausing it.
+One-off setup: GitHub repo -> Settings -> Secrets and variables -> Actions -> add `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+To restore: create the tables from `sql/postgres_schema.sql`, then load each CSV in this order with psql `\copy table from 'file.csv' csv header`:
+roles, employees, employee_fte, employee_leave, org_holidays, project_types, role_hours, projects, project_assignments, app_config.
+
+## Excel import
+
+Input tab -> Bulk Excel Import & Template. One sheet per tab of the app; every header is the same word used in the app.
+
+| Sheet | Columns |
+|---|---|
+| Employees | Employee, Primary role, Employment status, FTE |
+| Personal holidays | Employee, Start date, End date |
+| Roles | Role |
+| Project types | Project type |
+| Allocated hours | Project type, Role, Hours |
+| Projects | ID, Project title, Project type, Status, PM, PD, Start date, End date |
+| Project roles | Project (its ID or exact title), Role, Employee |
+
+PM, PD and Employee cells hold people's **names**. The file is validated first: any problem and nothing is imported (you get the
+rows to fix). Existing items are updated and new ones added; blank optional cells never wipe existing values.
+
+## UI conventions
+
+Cards grow to fit their content and never scroll internally; dropdown lists float over the page and show all options; the navbar
+is sticky; the Gantt chart is an HTML timeline with months along the top. Full list and the reasons: `SPEC.md` section 5.1.
+After any UI change, check all five tabs against that list.
+
+## Planning rules
+
+- Role hours come from the project type and are split equally between everyone holding the role. A lower FTE does **not** change them.
+- PM and PD roles are held only by the project's PM / PD, who get those hours in full.
+- A person's hours on a project are spread equally over their working days in the project window.
+- Working days = Mon-Fri minus public/closure holidays minus the person's personal holidays.
+- Available hours = 7.3 h x FTE x working days. FTE is kept as a history: a change applies from its date onwards, never backwards.
+- Utilisation = load / available. Traffic light: green up to 80%, amber 81-100%, red over 100%. No available hours but work assigned is red.
+- Heatmaps run 12 months from a chosen month (the current month by default).
 
 ## Folder tree
 
 ```
-pentag-resource-planner/
-├── app.R                  entry point: theme, navbar, wires the modules
-├── R/                     auto-sourced by Shiny, in this order of dependence:
-│   ├── utils.R              constants, formatting, inline HTML inputs
-│   ├── db.R                 connection, schema creation, defaults  (swap here for Postgres)
-│   ├── repo.R               ALL SQL: queries and writes
-│   ├── planning.R           pure business logic (working days, hour splitting, RAG)
-│   ├── service.R            repo + planning -> data for the Project/Employee tabs
-│   ├── mod_overview.R       Overview tab module
-│   ├── mod_project.R        Project tab module
-│   ├── mod_employee.R       Employee tab module
-│   └── mod_input.R          Input tab module
-├── sql/schema.sql         table definitions
-├── data/                  pentag.sqlite lives here (git-ignored)
-├── data-raw/seed_demo.R   optional demo data loader
-├── scripts/               install_packages.R, backup_db.R
-├── tests/testthat/        unit tests for planning.R
-└── www/custom.css         brand styling
+app.R                  entry point: packages, theme, navbar, shared data store, wires the tabs
+R/
+  utils.R              constants, formatting, inline HTML inputs
+  db.R                 SQLite / Postgres connection (pooled), SQL translation, first-run set-up
+  repo.R               ALL SQL: queries and writes, including the Excel import writer
+  planning.R           pure business logic (working days, hour splitting, FTE over time, traffic lights)
+  service.R            repo data + planning -> what each tab displays
+  excel.R              Excel template builder and import validation
+  mod_overview.R  mod_project.R  mod_employee.R  mod_team.R  mod_input.R    one module per tab
+sql/                   schema.sql (SQLite), postgres_schema.sql, migrations/
+data-raw/seed_demo.R   optional demo data (local SQLite)
+scripts/               install_packages.R
+tests/testthat/        unit tests
+www/custom.css         styling
+.github/workflows/     daily Supabase backup
 ```
 
 Layers: **module (UI) -> service -> planning (pure) + repo -> db**. Modules never write SQL.
-
-## Tabs
-
-- **Overview** - status cards, cascading filters, project grid (select a row, then Edit / Delete; **+ Add project**), 12-month Gantt.
-- **Project** - choose status then project; assign employees to roles; set PM and PD (single person each).
-- **Employee** - choose employee and status; their projects and a 12-month capacity heatmap.
-- **Input** - employees (name, email, primary role, status, FTE), personal holidays (calendar picker), roles (add/rename/remove), hours per role per project type (default 50).
-
-## Planning rules
-
-- Role hours come from the project type (Input tab) and are split equally between everyone holding the role on that project.
-- PM and PD roles are held only by the project's PM / PD, who get those hours in full.
-- A person's hours on a project are spread equally over their working days in the project window.
-- Working days = Mon-Fri minus public/UoE closure days minus the person's personal holidays.
-- Monthly available = FTE x daily hours (7.3) x working days. Utilisation = load / available. RAG: green <= 80%, amber <= 100%, red > 100%.
-- Settings (`standard_hours_per_day`, `rag_green_max`, `rag_amber_max`) are rows in the `app_config` table.
-
-## Data and backups
-
-Everything is stored in `data/pentag.sqlite`. Back it up with `source("scripts/backup_db.R")`.
-Do not commit the database if it holds real staff data (it is git-ignored by default).
-Set the environment variable `PENTAG_DB` to use a different file path.
+Write SQL once with `?` placeholders and `INSERT OR IGNORE`; `db_sql()` translates it for Postgres.
+The shared store in `app.R` reads each table once per change and every tab reuses it.
 
 ## Tests
 
@@ -67,6 +110,6 @@ Set the environment variable `PENTAG_DB` to use a different file path.
 
 ## Known limits
 
-- SQLite is fine for one or a few users; for many simultaneous editors move to Postgres/Azure SQL (change `db.R`).
-- No login. Host behind Posit Connect / Shiny Server with authentication before sharing.
-- Public/UoE holidays for 2026-2027 are preloaded; add later years in `default_holidays()` in `R/db.R` (existing databases need the new dates inserted into `org_holidays`).
+- No login: shinyapps.io offers application authentication only on paid plans. The link is the only protection.
+- The free shinyapps.io plan has a monthly active-hours allowance.
+- Only active employees appear in dropdowns and on the Team tab; inactive people still count in projects they are assigned to.

@@ -5,6 +5,11 @@ STATUSES <- c("Ongoing", "Incoming", "Completed", "Removed")
 PLANNING_STATUSES <- c("Ongoing", "Incoming", "Completed")
 STATUS_COLOURS <- c(Ongoing = "#00a87e", Incoming = "#60a5fa", Completed = "#9ca3af", Removed = "#fca5a5")
 
+# What the Employee and Team heatmaps can show: one status, or Ongoing + Incoming together
+STATUS_SCOPES <- c("Ongoing + Incoming" = "active", "Ongoing" = "Ongoing", "Incoming" = "Incoming", "Completed" = "Completed")
+scope_statuses <- function(scope) if (identical(scope, "active")) c("Ongoing", "Incoming") else scope
+scope_label <- function(scope) names(STATUS_SCOPES)[match(scope, STATUS_SCOPES)]
+
 # Returns b when a is NULL, empty or NA
 `%or%` <- function(a, b) {
   if (is.null(a) || length(a) == 0) return(b)
@@ -25,6 +30,34 @@ id_choices <- function(df, label = "name", none = NULL) {
   ch
 }
 
+active_only <- function(e) e[e$is_active == 1, , drop = FALSE]
+
+# Dropdown of active employees, plus the current holder even if they have since become inactive
+people_choices <- function(emps, current = NA, none = NULL) {
+  keep <- emps[emps$is_active == 1 | emps$id %in% current, , drop = FALSE]
+  keep$name <- ifelse(keep$is_active == 1, keep$name, paste0(keep$name, " (inactive)"))
+  id_choices(keep, none = none)
+}
+
+# Months for the heatmap window selector: 24 back, the current month, 12 forward
+month_choices <- function(today = Sys.Date()) {
+  first <- as.Date(format(today, "%Y-%m-01"))
+  back <- rev(seq(first, by = "-1 month", length.out = 25)[-1])
+  starts <- c(back, seq(first, by = "month", length.out = 13))
+  stats::setNames(format(starts), format(starts, "%b %Y"))
+}
+current_month <- function(today = Sys.Date()) format(as.Date(format(today, "%Y-%m-01")))
+
+# Text inside one heatmap cell. m = one row of a monthly table (available, load, util, spare, rag)
+cell_text <- function(m, mode = "util") {
+  if (mode == "spare") {
+    return(if (m$available <= 0 && m$load <= 0) "n/a" else sprintf("%.0f", m$spare))
+  }
+  if (m$rag == "UNAVAILABLE") return("n/a")
+  if (m$available <= 0) return("no capacity")
+  sprintf("%.0f%%", m$util)
+}
+
 # Run a database action; show a friendly error instead of crashing the app
 safe_run <- function(expr) {
   tryCatch({
@@ -32,7 +65,7 @@ safe_run <- function(expr) {
     TRUE
   }, error = function(e) {
     msg <- conditionMessage(e)
-    if (grepl("UNIQUE", msg, fixed = TRUE)) msg <- "That name, email or ID is already in use."
+    if (grepl("unique|duplicate key", msg, ignore.case = TRUE)) msg <- "That name or ID is already in use."
     shiny::showNotification(msg, type = "error", duration = 8)
     FALSE
   })

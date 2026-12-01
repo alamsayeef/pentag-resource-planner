@@ -1,0 +1,16 @@
+source(testthat::test_path("..", "..", "R", "excel.R"))
+source(testthat::test_path("..", "..", "R", "db.R"))
+
+test_that("Excel dates are accepted as serial numbers, ISO text and UK text", {
+  expect_equal(xl_date(c("46266", "2026-09-01", "01/09/2026", "nonsense")),
+               as.Date(c("2026-09-01", "2026-09-01", "2026-09-01", NA)))
+})
+
+test_that("SQL is translated for Postgres only", {
+  Sys.unsetenv("DB_HOST")
+  expect_equal(db_sql("SELECT 1 WHERE a = ? AND b = ?"), "SELECT 1 WHERE a = ? AND b = ?")
+  Sys.setenv(DB_HOST = "example")
+  on.exit(Sys.unsetenv("DB_HOST"))
+  expect_equal(db_sql("SELECT 1 WHERE a = ? AND b = ?"), "SELECT 1 WHERE a = $1 AND b = $2")
+  expect_equal(db_sql("INSERT OR IGNORE INTO t (a) VALUES (?)"), "INSERT INTO t (a) VALUES ($1) ON CONFLICT DO NOTHING")
+})

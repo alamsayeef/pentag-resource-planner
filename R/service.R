@@ -1,16 +1,33 @@
-# Service layer: reads from the repository, applies planning.R, returns
-# ready-to-display structures for the Project and Employee tabs.
+# Service layer: repo data + planning.R -> ready-to-display structures for the tabs.
+# The tabs pass in data they already hold (the shared store in app.R), so a screen costs
+# no extra database queries. Any argument left out is read from the database.
 
-project_detail <- function(project_id) {
-  projects <- repo_projects()
-  p <- projects[projects$id == project_id, , drop = FALSE]
+CONFIG_DEFAULTS <- list(standard_hours_per_day = 7.3, rag_green_max = 80, rag_amber_max = 100)
+
+load_planning_data <- function(emps = repo_employees(all = TRUE), projects = repo_projects(),
+                               roles = repo_roles(), role_hours = repo_role_hours(), hol = repo_holidays(),
+                               cfg = repo_config_values(CONFIG_DEFAULTS), fte = repo_fte_history(),
+                               leave = repo_leave(), asg = repo_assignments()) {
+  list(emps = emps, projects = projects, roles = roles, role_hours = role_hours, hol = hol,
+       cfg = cfg, fte = fte, leave = leave, asg = asg)
+}
+
+# Same thing, built from the shared reactive store (call inside a reactive / render function)
+planning_data_from_store <- function(store) {
+  load_planning_data(
+    emps = store$employees(), projects = store$projects(), roles = store$roles(),
+    role_hours = store$role_hours(), hol = store$holidays(), cfg = store$config(),
+    fte = store$fte(), leave = store$leave(), asg = store$assignments()
+  )
+}
+
+project_detail <- function(project_id, d = load_planning_data()) {
+  p <- d$projects[d$projects$id == project_id, , drop = FALSE]
   if (nrow(p) == 0) return(NULL)
 
-  roles <- repo_roles()
-  ro <- build_roster(p, roles, repo_role_hours(), repo_assignments(project_id))
-  emps <- repo_employees(all = TRUE)
-  hol <- repo_holidays()
-  hpd <- repo_config_num("standard_hours_per_day", 7.3)
+  asg <- d$asg[d$asg$project_id == project_id, , drop = FALSE]
+  ro <- build_roster(p, d$roles, d$role_hours, asg)
+  hpd <- d$cfg$standard_hours_per_day
   totals <- tapply(ro$entries$hours, ro$entries$employee_id, sum)
 
   person <- function(b, kind, eid) {
@@ -20,15 +37,17 @@ project_detail <- function(project_id) {
       total = NA_real_, available = NA_real_, stringsAsFactors = FALSE
     )
     if (is.na(eid)) return(base)
-    e <- emps[emps$id == eid, , drop = FALSE]
-    days <- length(working_days(p$start_date, p$end_date, hol, leave_to_days(repo_leave(eid))))
+    e <- d$emps[d$emps$id == eid, , drop = FALSE]
+    leave <- leave_to_days(d$leave[d$leave$employee_id == eid, , drop = FALSE])
+    hist <- d$fte[d$fte$employee_id == eid, , drop = FALSE]
+    days <- working_days(p$start_date, p$end_date, d$hol, leave)
     key <- as.character(eid)
     base$employee_id <- as.integer(eid)
-    base$name <- e$name
-    base$fte <- e$fte
+    base$name <- if (e$is_active == 1) e$name else paste0(e$name, " (inactive)")
+    base$fte <- e$fte # FTE today; the available hours below use the FTE in force on each day
     base$hours <- round(b$share, 2)
     base$total <- round(if (key %in% names(totals)) unname(totals[key]) else 0, 2)
-    base$available <- available_hours(e$fte, hpd, days)
+    base$available <- available_hours_days(days, hist, hpd)
     base
   }
 
@@ -45,53 +64,68 @@ project_detail <- function(project_id) {
   list(project = p, rows = do.call(rbind, rows))
 }
 
-employee_planning <- function(employee_id, status) {
-  emp <- repo_employees(all = TRUE)
-  emp <- emp[emp$id == employee_id, , drop = FALSE]
+# ---- capacity ----------------------------------------------------------------
+# For each employee: their projects in the chosen statuses, hours per project per month, and a
+# monthly table (available, load, utilisation, spare hours, traffic light) for 12 months from `from`.
+compute_capacity <- function(employee_ids, statuses, from, d) {
+  mw <- month_window(from)
+  sp <- d$projects[d$projects$status %in% statuses, , drop = FALSE]
+  hpd <- d$cfg$standard_hours_per_day
+
+  rosters <- lapply(seq_len(nrow(sp)), function(i) {
+    build_roster(sp[i, , drop = FALSE], d$roles, d$role_hours, d$asg[d$asg$project_id == sp$id[i], , drop = FALSE])
+  })
+  # working days without personal leave, worked out once and trimmed per person below
+  proj_days <- lapply(seq_len(nrow(sp)), function(i) working_days(sp$start_date[i], sp$end_date[i], d$hol))
+  month_days <- lapply(seq_len(nrow(mw)), function(j) working_days(mw$start[j], mw$end[j], d$hol))
+
+  lapply(employee_ids, function(eid) {
+    leave <- leave_to_days(d$leave[d$leave$employee_id == eid, , drop = FALSE])
+    hist <- d$fte[d$fte$employee_id == eid, , drop = FALSE]
+    rows <- list()
+    mat <- list()
+    for (i in seq_len(nrow(sp))) {
+      ent <- rosters[[i]]$entries
+      mine <- ent[ent$employee_id == eid, , drop = FALSE]
+      if (nrow(mine) == 0) next
+      total <- sum(mine$hours)
+      days <- proj_days[[i]]
+      days <- days[!(days %in% leave)]
+      mat[[length(mat) + 1]] <- spread_hours(total, days, mw$key)
+      rows[[length(rows) + 1]] <- data.frame(
+        id = sp$id[i], code = sp$code[i], name = sp$name[i], type_name = sp$type_name[i], status = sp$status[i],
+        pm_name = sp$pm_name[i], pd_name = sp$pd_name[i], start_date = sp$start_date[i], end_date = sp$end_date[i],
+        roles = paste(mine$role_name, collapse = ", "), total_hours = round(total, 2), stringsAsFactors = FALSE
+      )
+    }
+    projects <- if (length(rows)) do.call(rbind, rows) else NULL
+    mat <- if (length(mat)) do.call(rbind, mat) else NULL
+
+    monthly <- do.call(rbind, lapply(seq_len(nrow(mw)), function(j) {
+      md <- month_days[[j]]
+      md <- md[!(md %in% leave)]
+      avail <- available_hours_days(md, hist, hpd)
+      load <- if (is.null(mat)) 0 else round(sum(mat[, mw$key[j]]), 2)
+      util <- if (avail > 0) round(load / avail * 100, 1) else 0
+      data.frame(key = mw$key[j], available = avail, load = load, util = util, spare = round(avail - load, 2),
+                 rag = rag_status(util, avail, d$cfg$rag_green_max, d$cfg$rag_amber_max, load),
+                 stringsAsFactors = FALSE)
+    }))
+    list(projects = projects, matrix = mat, monthly = monthly)
+  })
+}
+
+# One employee. scope = "active" (Ongoing + Incoming) or a single status.
+employee_planning <- function(employee_id, scope, from = Sys.Date(), d = load_planning_data()) {
+  emp <- d$emps[d$emps$id == employee_id, , drop = FALSE]
   if (nrow(emp) == 0) return(NULL)
+  res <- compute_capacity(employee_id, scope_statuses(scope), from, d)[[1]]
+  list(employee = emp, months = month_window(from), projects = res$projects, matrix = res$matrix, monthly = res$monthly)
+}
 
-  all_projects <- repo_projects()
-  sp <- all_projects[all_projects$status == status, , drop = FALSE]
-  if (nrow(sp) == 0) return(list(employee = emp, months = NULL, projects = NULL, matrix = NULL, monthly = NULL))
-
-  roles <- repo_roles()
-  rh <- repo_role_hours()
-  asg <- repo_assignments()
-  hol <- repo_holidays()
-  hpd <- repo_config_num("standard_hours_per_day", 7.3)
-  green <- repo_config_num("rag_green_max", 80)
-  amber <- repo_config_num("rag_amber_max", 100)
-  leave <- leave_to_days(repo_leave(employee_id))
-
-  mw <- month_window(min(as.Date(sp$start_date)))
-  rows <- list()
-  mat <- list()
-  for (i in seq_len(nrow(sp))) {
-    p <- sp[i, , drop = FALSE]
-    ro <- build_roster(p, roles, rh, asg[asg$project_id == p$id, , drop = FALSE])
-    mine <- ro$entries[ro$entries$employee_id == employee_id, , drop = FALSE]
-    if (nrow(mine) == 0) next
-    total <- sum(mine$hours)
-    days <- working_days(p$start_date, p$end_date, hol, leave)
-    mat[[length(mat) + 1]] <- spread_hours(total, days, mw$key)
-    rows[[length(rows) + 1]] <- data.frame(
-      id = p$id, name = p$name, type_name = p$type_name, status = p$status,
-      pm_name = p$pm_name, pd_name = p$pd_name, start_date = p$start_date, end_date = p$end_date,
-      roles = paste(mine$role_name, collapse = ", "), total_hours = round(total, 2),
-      stringsAsFactors = FALSE
-    )
-  }
-  projects <- if (length(rows)) do.call(rbind, rows) else NULL
-  mat <- if (length(mat)) do.call(rbind, mat) else NULL
-
-  monthly <- do.call(rbind, lapply(seq_len(nrow(mw)), function(j) {
-    n <- length(working_days(mw$start[j], mw$end[j], hol, leave))
-    avail <- available_hours(emp$fte, hpd, n)
-    load <- if (is.null(mat)) 0 else round(sum(mat[, mw$key[j]]), 2)
-    util <- if (avail > 0) round(load / avail * 100, 1) else 0
-    data.frame(key = mw$key[j], available = avail, load = load, util = util,
-               rag = rag_status(util, avail, green, amber), stringsAsFactors = FALSE)
-  }))
-
-  list(employee = emp, months = mw, projects = projects, matrix = mat, monthly = monthly)
+# Every active employee, for the Team tab.
+team_planning <- function(scope, from = Sys.Date(), d = load_planning_data()) {
+  emps <- active_only(d$emps)
+  res <- compute_capacity(emps$id, scope_statuses(scope), from, d)
+  list(employees = emps, months = month_window(from), result = stats::setNames(res, as.character(emps$id)))
 }
