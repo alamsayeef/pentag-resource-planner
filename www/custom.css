@@ -46,10 +46,13 @@ table th { font-weight: 500; color: #4b5563; white-space: nowrap; }
 .heatmap td, .heatmap th { text-align: center; }
 .heatmap td:first-child, .heatmap th:first-child { text-align: left; min-width: 180px; }
 .heat-total td { background: #f9fafb; font-weight: 500; }
-.rag-GREEN { background: #a7f3d0; color: #064e3b; }
-.rag-AMBER { background: #fde68a; color: #78350f; }
-.rag-RED { background: #fca5a5; color: #7f1d1d; }
-.rag-UNAVAILABLE { background: #e5e7eb; color: #6b7280; }
+/* Inside a Bootstrap table, cells take their colours from --bs-table-bg / --bs-table-color through a rule that
+   outranks a plain class, so the colours are also set as those variables. Outside a table (the legend) the
+   plain background and color apply. Do not remove the variables: the heatmap cells go white without them. */
+.rag-GREEN { background: #a7f3d0; color: #064e3b; --bs-table-bg: #a7f3d0; --bs-table-color: #064e3b; }
+.rag-AMBER { background: #fde68a; color: #78350f; --bs-table-bg: #fde68a; --bs-table-color: #78350f; }
+.rag-RED { background: #fca5a5; color: #7f1d1d; --bs-table-bg: #fca5a5; --bs-table-color: #7f1d1d; }
+.rag-UNAVAILABLE { background: #e5e7eb; color: #6b7280; --bs-table-bg: #e5e7eb; --bs-table-color: #6b7280; }
 .legend { display: flex; flex-wrap: wrap; gap: 1rem; padding: .75rem 1rem; font-size: .8rem; }
 .legend span { padding: .1rem .6rem; border-radius: 4px; }
 
