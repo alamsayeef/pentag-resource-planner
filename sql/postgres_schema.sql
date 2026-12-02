@@ -77,3 +77,16 @@ CREATE TABLE IF NOT EXISTS app_config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Row Level Security: blocks Supabase's public web API (anon and authenticated keys) from these tables.
+-- The app connects as the table owner, which is not affected. Safe to run more than once.
+ALTER TABLE roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employees ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employee_fte ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employee_leave ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org_holidays ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE role_hours ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_config ENABLE ROW LEVEL SECURITY;

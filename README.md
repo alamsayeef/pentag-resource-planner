@@ -38,6 +38,23 @@ DB_USER=...     DB_PASSWORD=...  DB_SSLMODE=require
 - Tables are created automatically on first start (`sql/postgres_schema.sql`); later start-ups do one quick check.
 - **Existing database from before v1.0:** run `sql/migrations/001_v1_existing_supabase.sql` once in the Supabase SQL editor, then redeploy.
 - The migration also switches on Row Level Security, which blocks Supabase's public web API from the tables. The app connects directly and is not affected.
+  New databases get it from `sql/postgres_schema.sql`. **A database the app created before this was added has it off.** Check it in the Supabase SQL editor:
+  `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('roles','employees','projects');` (all should say `true`). If not, run once:
+
+```sql
+ALTER TABLE roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employees ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employee_fte ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employee_leave ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org_holidays ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE role_hours ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_config ENABLE ROW LEVEL SECURITY;
+```
+
+- Use the same database user (`DB_USER`) for the app and for the backup. It owns the tables, so Row Level Security does not apply to it. A different user would see no rows.
 
 ### Daily backup (and keep-alive)
 
