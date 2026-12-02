@@ -44,8 +44,24 @@ DB_USER=...     DB_PASSWORD=...  DB_SSLMODE=require
 `.github/workflows/backup.yml` runs every day at 04:00 UTC, exports every table to CSV and keeps the files for 30 days
 (GitHub repo -> Actions -> the run -> Artifacts). Reading the database also stops Supabase's free plan pausing it.
 One-off setup: GitHub repo -> Settings -> Secrets and variables -> Actions -> add `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
-To restore: create the tables from `sql/postgres_schema.sql`, then load each CSV in this order with psql `\copy table from 'file.csv' csv header`:
-roles, employees, employee_fte, employee_leave, org_holidays, project_types, role_hours, projects, project_assignments, app_config.
+
+To restore into an empty database:
+
+1. Create the tables from `sql/postgres_schema.sql`. Do not start the app yet: on an empty database it adds default roles,
+   holidays and settings, which would clash with the rows in the CSV files.
+2. Load each CSV in this order with psql `\copy table from 'file.csv' csv header`:
+   roles, employees, employee_fte, employee_leave, org_holidays, project_types, role_hours, projects, project_assignments, app_config.
+3. Reset the ID counters. The CSV files carry their own ids, so the counters still start at 1 and the next row you add in the app
+   would fail with a duplicate-key error. Run this once in psql after the last `\copy` (it is safe to run again):
+
+```sql
+SELECT setval(pg_get_serial_sequence('roles', 'id'),          COALESCE(MAX(id), 0) + 1, false) FROM roles;
+SELECT setval(pg_get_serial_sequence('employees', 'id'),      COALESCE(MAX(id), 0) + 1, false) FROM employees;
+SELECT setval(pg_get_serial_sequence('employee_leave', 'id'), COALESCE(MAX(id), 0) + 1, false) FROM employee_leave;
+SELECT setval(pg_get_serial_sequence('org_holidays', 'id'),   COALESCE(MAX(id), 0) + 1, false) FROM org_holidays;
+SELECT setval(pg_get_serial_sequence('project_types', 'id'),  COALESCE(MAX(id), 0) + 1, false) FROM project_types;
+SELECT setval(pg_get_serial_sequence('projects', 'id'),       COALESCE(MAX(id), 0) + 1, false) FROM projects;
+```
 
 ## Excel import
 
