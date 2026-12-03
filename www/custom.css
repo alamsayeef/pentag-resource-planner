@@ -6,6 +6,13 @@ body { font-family: "Outfit", system-ui, sans-serif; background-color: #f8faf9; 
 .navbar .navbar-brand, .navbar .nav-link { color: rgba(255,255,255,.75) !important; }
 .navbar .nav-link.active, .navbar .nav-link:hover { color: #fff !important; }
 .navbar .nav-link.active { font-weight: 600; border-bottom: 2px solid #00c896; }
+/* bslib (0.6.x) paints '.navbar.navbar-default' with !important, which beats the plain '.navbar' rule above and
+   leaves a white bar with white text. This selector is more specific, so the dark bar wins on any bslib version. */
+nav.navbar, nav.navbar.navbar-default { background-color: #003c3c !important; }
+/* the phone menu button: light lines on the dark bar (older bslib: .navbar-toggle + .icon-bar; newer: .navbar-toggler) */
+nav.navbar .navbar-toggle, nav.navbar .navbar-toggler { border-color: rgba(255,255,255,.4); }
+nav.navbar .navbar-toggle .icon-bar { background-color: #fff; }
+nav.navbar .navbar-toggler-icon { filter: invert(1); }
 
 .card { border-radius: 12px; border: 1px solid #e5e7eb; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .card-header { background: #fff; }
