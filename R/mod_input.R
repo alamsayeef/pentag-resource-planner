@@ -254,12 +254,13 @@ mod_input_server <- function(id, data_version, store) {
       if (is.null(input$leave_emp) || input$leave_emp == "" || length(r) != 2 || any(is.na(r)) || r[2] < r[1]) {
         return(showNotification("Choose an employee and a valid date range.", type = "error"))
       }
-      repo_leave_add(as.integer(input$leave_emp), r[1], r[2])
-      leave_v(leave_v() + 1)
-      touch(FALSE)
+      if (safe_run(repo_leave_add(as.integer(input$leave_emp), r[1], r[2]))) {
+        leave_v(leave_v() + 1)
+        touch(FALSE)
+      }
     })
     observeEvent(input$leave_del, {
-      repo_leave_delete(as.integer(input$leave_del$id))
+      if (!safe_run(repo_leave_delete(as.integer(input$leave_del$id)))) return()
       leave_v(leave_v() + 1)
       touch(FALSE)
     })
@@ -305,7 +306,7 @@ mod_input_server <- function(id, data_version, store) {
       }
     })
     observeEvent(input$hol_del, {
-      repo_holiday_delete(as.integer(input$hol_del$id))
+      if (!safe_run(repo_holiday_delete(as.integer(input$hol_del$id)))) return()
       hol_v(hol_v() + 1)
       touch(FALSE)
     })
