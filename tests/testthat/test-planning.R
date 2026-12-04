@@ -65,3 +65,33 @@ test_that("month window starts at the month of the date given", {
   expect_equal(mw$key[1], "2026-11")
   expect_equal(mw$key[12], "2027-10")
 })
+
+test_that("load_days never drops a project's hours", {
+  hol <- as.Date("2026-12-25")
+  wd <- working_days("2026-12-21", "2026-12-24", hol)
+  # normal: leave days removed
+  expect_equal(length(load_days(wd, "2026-12-21", "2026-12-24", as.Date("2026-12-21"))), 3)
+  # on leave for the whole project: keep the working days
+  expect_equal(load_days(wd, "2026-12-21", "2026-12-24", wd), wd)
+  # project only on a bank holiday (Fri 25 Dec 2026): that weekday
+  expect_equal(load_days(working_days("2026-12-25", "2026-12-25", hol), "2026-12-25", "2026-12-25"), as.Date("2026-12-25"))
+  # project only on a weekend: the calendar days
+  expect_equal(length(load_days(working_days("2026-12-26", "2026-12-27", hol), "2026-12-26", "2026-12-27")), 2)
+  # no dates: nothing to spread over
+  expect_equal(length(load_days(empty_dates(), NA, NA)), 0)
+})
+
+test_that("leave_overlap trims leave to the project and counts working days", {
+  lv <- data.frame(start_date = c("2026-12-10", "2027-03-01", "2026-12-19"), end_date = c("2026-12-16", "2027-03-05", "2026-12-20"),
+                   stringsAsFactors = FALSE)
+  out <- leave_overlap(lv, "2026-12-14", "2026-12-31")
+  # 10-16 Dec trimmed to 14-16 (3 working days); March is outside; 19-20 Dec is a weekend, so left out
+  expect_equal(nrow(out), 1)
+  expect_equal(out$start, as.Date("2026-12-14"))
+  expect_equal(out$end, as.Date("2026-12-16"))
+  expect_equal(out$days, 3)
+  expect_equal(nrow(leave_overlap(lv[0, ], "2026-12-14", "2026-12-31")), 0)
+  expect_equal(nrow(leave_overlap(lv, NA, NA)), 0)
+  # a bank holiday inside the leave is not counted
+  expect_equal(leave_overlap(lv[1, ], "2026-12-14", "2026-12-31", as.Date("2026-12-15"))$days, 2)
+})

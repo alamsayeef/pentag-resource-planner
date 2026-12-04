@@ -102,6 +102,37 @@ month_window <- function(from, n = 12) {
              start = starts, end = ends, stringsAsFactors = FALSE)
 }
 
+# The days a person's hours on one project are spread over. Normally the project's working days minus their
+# leave. If that leaves nothing (on leave for the whole project, or a project that covers only weekends or
+# holidays) the hours must still land somewhere, never vanish: fall back to the working days ignoring leave,
+# then to Mon-Fri ignoring holidays, then to every calendar day of the project.
+# `days` = the project's working days (holidays removed, leave not removed), worked out once by the caller.
+load_days <- function(days, start, end, leave = empty_dates()) {
+  mine <- days[!(days %in% leave)]
+  if (length(mine)) return(mine)
+  if (length(days)) return(days)
+  weekdays_only <- working_days(start, end)
+  if (length(weekdays_only)) return(weekdays_only)
+  days_between(start, end)
+}
+
+# Leave periods that overlap a project, trimmed to the project's dates and counted in working days.
+# Leave that covers no working day of the project (weekend or holiday only) is left out.
+leave_overlap <- function(leave, start, end, holidays = empty_dates()) {
+  out <- data.frame(start = empty_dates(), end = empty_dates(), days = integer(), stringsAsFactors = FALSE)
+  start <- as.Date(start)
+  end <- as.Date(end)
+  if (is.null(leave) || nrow(leave) == 0 || length(start) != 1 || length(end) != 1 || is.na(start) || is.na(end)) return(out)
+  for (i in seq_len(nrow(leave))) {
+    s <- max(as.Date(leave$start_date[i]), start)
+    e <- min(as.Date(leave$end_date[i]), end)
+    if (is.na(s) || is.na(e) || e < s) next
+    n <- length(working_days(s, e, holidays))
+    if (n > 0) out[nrow(out) + 1, ] <- list(s, e, n)
+  }
+  out[order(out$start), , drop = FALSE]
+}
+
 # Spread `total` hours equally over `days`, then sum per month key
 spread_hours <- function(total, days, keys) {
   out <- stats::setNames(numeric(length(keys)), keys)

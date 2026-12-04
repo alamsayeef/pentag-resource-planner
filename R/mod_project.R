@@ -22,7 +22,7 @@ mod_project_server <- function(id, data_version, store) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
     bump <- function() data_version(data_version() + 1)
-
+    
     # project dropdown follows the chosen status (and refreshes after edits elsewhere)
     observe({
       st <- input$status
@@ -38,17 +38,64 @@ mod_project_server <- function(id, data_version, store) {
       cur <- isolate(input$project)
       updateSelectInput(session, "project", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else "")
     })
-
+    
     pid <- reactive({
       req(input$project)
       as.integer(input$project)
     })
-
+    
+    # An assignment that would overload someone who is on leave during the project asks first.
+    pending <- reactiveVal(NULL)
+    do_pending <- function(a) {
+      if (identical(a$type, "assign")) {
+        safe_run(repo_assign(a$project, a$emp, a$role))
+      } else {
+        col <- if (identical(a$key, "PM")) "pm_id" else "pd_id"
+        safe_run(repo_project_update(a$project, stats::setNames(list(a$emp), col)))
+      }
+      bump()
+    }
+    ask_or_do <- function(a) {
+      cf <- tryCatch(
+        leave_conflict(a$project, a$emp, role_id = a$role, lead = a$key, d = planning_data_from_store(store)),
+        error = function(e) NULL   # a failed check must never block the assignment
+      )
+      if (is.null(cf)) return(do_pending(a))
+      pending(a)
+      nm <- store$employees()$name[store$employees()$id == a$emp] %or% "This person"
+      mlab <- format(as.Date(paste0(cf$months$key, "-01")), "%b %Y")
+      showModal(modalDialog(
+        title = "This person is on leave during the project", easyClose = FALSE,
+        p(strong(nm), " is on leave:"),
+        tags$ul(lapply(seq_len(nrow(cf$leave)), function(i) {
+          tags$li(sprintf("%s \u2013 %s (%d working day%s)", fmt_date(cf$leave$start[i]), fmt_date(cf$leave$end[i]),
+                          cf$leave$days[i], if (cf$leave$days[i] == 1) "" else "s"))
+        })),
+        p(paste0("With this assignment they would be over capacity in: ",
+                 paste(sprintf("%s (%s)", mlab, ifelse(cf$months$available <= 0, "no available hours", sprintf("%.0f%%", cf$months$util))), collapse = ", "), ".")),
+        p("Do you still want to assign them?"),
+        footer = tagList(
+          actionButton(ns("leave_cancel"), "Cancel"),
+          actionButton(ns("leave_confirm"), "Assign anyway", class = "btn-warning")
+        )
+      ))
+    }
+    observeEvent(input$leave_confirm, {
+      removeModal()
+      a <- pending()
+      pending(NULL)
+      if (!is.null(a)) do_pending(a)
+    })
+    observeEvent(input$leave_cancel, {
+      removeModal()
+      pending(NULL)
+      bump()   # redraws the tab so the dropdown goes back to its saved value
+    })
+    
     observeEvent(input$assign, {
       a <- input$assign
       if (!nzchar(a$value)) return()
-      safe_run(repo_assign(pid(), as.integer(a$value), as.integer(a$role)))
-      bump()
+      ask_or_do(list(type = "assign", project = pid(), emp = as.integer(a$value), role = as.integer(a$role), key = NULL))
     })
     observeEvent(input$unassign, {
       a <- input$unassign
@@ -57,11 +104,14 @@ mod_project_server <- function(id, data_version, store) {
     })
     observeEvent(input$setlead, {
       a <- input$setlead
-      col <- if (identical(a$key, "PM")) "pm_id" else "pd_id"
-      safe_run(repo_project_update(pid(), stats::setNames(list(as_id(a$value)), col)))
-      bump()
+      emp <- as_id(a$value)
+      if (is.na(emp)) {     # clearing the PM / PD: nothing to check
+        do_pending(list(type = "lead", project = pid(), emp = NA_integer_, role = NA_integer_, key = a$key))
+      } else {
+        ask_or_do(list(type = "lead", project = pid(), emp = emp, role = NA_integer_, key = a$key))
+      }
     })
-
+    
     output$detail <- renderUI({
       if (is.null(input$project) || input$project == "") {
         return(card(card_body(class = "text-center text-muted py-5", "Select a status and a project to see its details.")))
@@ -72,9 +122,9 @@ mod_project_server <- function(id, data_version, store) {
       rows <- d$rows
       emps <- store$employees()
       first <- !duplicated(rows$role_id)
-
+      
       fact <- function(label, value) div(p(class = "text-muted small mb-0", label), p(class = "fw-semibold", value %or% "\u2014"))
-
+      
       load_cell <- function(r) {
         if (is.na(r$available) || r$available <= 0) return(tags$td(if (r$total > 0) span(class = "text-danger fw-semibold", "no capacity") else "\u2014"))
         pct <- r$total / r$available * 100
@@ -88,7 +138,7 @@ mod_project_server <- function(id, data_version, store) {
           tags$td(sprintf("%.1f", r$total)), tags$td(sprintf("%.1f", r$available)), load_cell(r)
         )
       }
-
+      
       body <- lapply(seq_len(nrow(rows)), function(i) {
         r <- rows[i, , drop = FALSE]
         lab <- tags$td(class = "fw-semibold", if (first[i]) r$role_name)
@@ -120,7 +170,7 @@ mod_project_server <- function(id, data_version, store) {
           )
         }
       })
-
+      
       tagList(
         card(
           class = "mb-3",

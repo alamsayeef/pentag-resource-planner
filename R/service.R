@@ -24,12 +24,12 @@ planning_data_from_store <- function(store) {
 project_detail <- function(project_id, d = load_planning_data()) {
   p <- d$projects[d$projects$id == project_id, , drop = FALSE]
   if (nrow(p) == 0) return(NULL)
-
+  
   asg <- d$asg[d$asg$project_id == project_id, , drop = FALSE]
   ro <- build_roster(p, d$roles, d$role_hours, asg)
   hpd <- d$cfg$standard_hours_per_day
   totals <- tapply(ro$entries$hours, ro$entries$employee_id, sum)
-
+  
   person <- function(b, kind, eid) {
     base <- data.frame(
       role_id = b$role_id, role_name = b$role_name, system_key = b$system_key, role_hours = b$role_hours,
@@ -50,7 +50,7 @@ project_detail <- function(project_id, d = load_planning_data()) {
     base$available <- available_hours_days(days, hist, hpd)
     base
   }
-
+  
   rows <- list()
   for (b in ro$blocks) {
     if (!is.na(b$system_key)) {
@@ -71,14 +71,14 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
   mw <- month_window(from)
   sp <- d$projects[d$projects$status %in% statuses, , drop = FALSE]
   hpd <- d$cfg$standard_hours_per_day
-
+  
   rosters <- lapply(seq_len(nrow(sp)), function(i) {
     build_roster(sp[i, , drop = FALSE], d$roles, d$role_hours, d$asg[d$asg$project_id == sp$id[i], , drop = FALSE])
   })
   # working days without personal leave, worked out once and trimmed per person below
   proj_days <- lapply(seq_len(nrow(sp)), function(i) working_days(sp$start_date[i], sp$end_date[i], d$hol))
   month_days <- lapply(seq_len(nrow(mw)), function(j) working_days(mw$start[j], mw$end[j], d$hol))
-
+  
   lapply(employee_ids, function(eid) {
     leave <- leave_to_days(d$leave[d$leave$employee_id == eid, , drop = FALSE])
     hist <- d$fte[d$fte$employee_id == eid, , drop = FALSE]
@@ -89,8 +89,7 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
       mine <- ent[ent$employee_id == eid, , drop = FALSE]
       if (nrow(mine) == 0) next
       total <- sum(mine$hours)
-      days <- proj_days[[i]]
-      days <- days[!(days %in% leave)]
+      days <- load_days(proj_days[[i]], sp$start_date[i], sp$end_date[i], leave)
       mat[[length(mat) + 1]] <- spread_hours(total, days, mw$key)
       rows[[length(rows) + 1]] <- data.frame(
         id = sp$id[i], code = sp$code[i], name = sp$name[i], type_name = sp$type_name[i], status = sp$status[i],
@@ -100,7 +99,7 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
     }
     projects <- if (length(rows)) do.call(rbind, rows) else NULL
     mat <- if (length(mat)) do.call(rbind, mat) else NULL
-
+    
     monthly <- do.call(rbind, lapply(seq_len(nrow(mw)), function(j) {
       md <- month_days[[j]]
       md <- md[!(md %in% leave)]
@@ -113,6 +112,38 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
     }))
     list(projects = projects, matrix = mat, monthly = monthly)
   })
+}
+
+# Would giving `employee_id` a place on this project clash with their leave? Returns NULL when there is no
+# problem, otherwise list(leave = leave periods inside the project, months = months that would be red).
+# A warning needs BOTH: leave inside the project AND a red month (over the amber limit, or work with no
+# available hours) in one of the project's months. Not only the leave months: leave pushes a person's hours
+# into the remaining days, so the overload can show up in the neighbouring months. Set `role_id` for a technical role, or
+# `lead` = "PM" / "PD". The change is only simulated here; nothing is saved.
+leave_conflict <- function(project_id, employee_id, role_id = NA_integer_, lead = NULL, d) {
+  p <- d$projects[d$projects$id == project_id, , drop = FALSE]
+  if (nrow(p) != 1) return(NULL)
+  lv <- leave_overlap(d$leave[d$leave$employee_id == employee_id, , drop = FALSE], p$start_date, p$end_date, d$hol)
+  if (nrow(lv) == 0) return(NULL)
+  d2 <- d
+  if (!is.null(lead)) {
+    d2$projects[[if (identical(lead, "PM")) "pm_id" else "pd_id"]][d2$projects$id == project_id] <- employee_id
+  } else {
+    d2$asg <- rbind(d2$asg, data.frame(project_id = project_id, employee_id = employee_id, role_id = role_id))
+  }
+  proj_keys <- unique(format(days_between(p$start_date, p$end_date), "%Y-%m"))
+  statuses <- union(scope_statuses("active"), p$status)
+  first <- as.Date(format(as.Date(p$start_date), "%Y-%m-01"))
+  hit <- NULL
+  for (k in 0:4) {                       # 12-month windows, up to 5 years of project length
+    from <- seq(first, by = "month", length.out = 12 * k + 1)[12 * k + 1]
+    if (from > as.Date(p$end_date)) break
+    m <- compute_capacity(employee_id, statuses, from, d2)[[1]]$monthly
+    m <- m[m$key %in% proj_keys & m$rag == "RED", , drop = FALSE]
+    if (nrow(m)) hit <- rbind(hit, m[, c("key", "available", "load", "util")])
+  }
+  if (is.null(hit)) return(NULL)
+  list(leave = lv, months = hit[!duplicated(hit$key), , drop = FALSE])
 }
 
 # One employee. scope = "active" (Ongoing + Incoming) or a single status.
