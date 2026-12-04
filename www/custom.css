@@ -98,3 +98,7 @@ table th { font-weight: 500; color: #4b5563; white-space: nowrap; }
   font-size: .75rem; color: #6b7280; }
 .gantt-key { display: inline-flex; align-items: center; gap: .4rem; }
 .gantt-dot { width: .75rem; height: .75rem; border-radius: 50%; display: inline-block; }
+
+/* Public holidays list on the Input tab: a closed <details> that opens on click */
+.hol-details > summary { cursor: pointer; color: #007d69; font-weight: 500; margin-bottom: .5rem; }
+.hol-details[open] > summary { margin-bottom: 1rem; }

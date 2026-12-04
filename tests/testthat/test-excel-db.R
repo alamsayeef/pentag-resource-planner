@@ -14,3 +14,10 @@ test_that("SQL is translated for Postgres only", {
   expect_equal(db_sql("SELECT 1 WHERE a = ? AND b = ?"), "SELECT 1 WHERE a = $1 AND b = $2")
   expect_equal(db_sql("INSERT OR IGNORE INTO t (a) VALUES (?)"), "INSERT INTO t (a) VALUES ($1) ON CONFLICT DO NOTHING")
 })
+
+test_that("default holidays cover 2026-2028, once per date, on weekdays", {
+  h <- default_holidays()
+  expect_false(anyDuplicated(h$date) > 0)
+  expect_true(all(as.integer(format(as.Date(h$date), "%u")) <= 5))   # substitute days keep them off weekends
+  expect_equal(sum(substr(h$date, 1, 4) == "2028"), 8)
+})

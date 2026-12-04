@@ -37,6 +37,7 @@ DB_USER=...     DB_PASSWORD=...  DB_SSLMODE=require
 - Pick the Supabase region nearest your users. Every query is a network round trip.
 - Tables are created automatically on first start (`sql/postgres_schema.sql`); later start-ups do one quick check.
 - **Existing database from before v1.0:** run `sql/migrations/001_v1_existing_supabase.sql` once in the Supabase SQL editor, then redeploy.
+- **Bank holidays for 2028:** a database created before this was added does not have them. Run `sql/migrations/002_holidays_2028.sql` once in the Supabase SQL editor (safe to run again). Add the university closure days on the Input tab.
 - The migration also switches on Row Level Security, which blocks Supabase's public web API from the tables. The app connects directly and is not affected.
   New databases get it from `sql/postgres_schema.sql`. **A database the app created before this was added has it off.** Check it in the Supabase SQL editor:
   `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('roles','employees','projects');` (all should say `true`). If not, run once:

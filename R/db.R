@@ -110,26 +110,26 @@ db_init <- function() {
   if (!is_postgres()) dir.create(dirname(db_path()), showWarnings = FALSE, recursive = TRUE)
   con <- db_acquire()
   on.exit(db_release(con))
-
+  
   ready <- tryCatch(
     as.numeric(con_query(con, "SELECT CAST(COUNT(*) AS INTEGER) AS n FROM roles")$n) > 0,
     error = function(e) FALSE
   )
   if (ready) return(invisible(TRUE))
-
+  
   schema_file <- if (is_postgres()) "postgres_schema.sql" else "schema.sql"
   lines <- readLines(file.path("sql", schema_file), warn = FALSE)
   lines <- grep("^\\s*--", lines, invert = TRUE, value = TRUE)
   stmts <- trimws(strsplit(paste(lines, collapse = "\n"), ";", fixed = TRUE)[[1]])
   for (s in stmts[nzchar(stmts)]) DBI::dbExecute(con, s) # real errors stop start-up with a clear message
-
+  
   for (kv in list(c("standard_hours_per_day", "7.3"), c("rag_green_max", "80"), c("rag_amber_max", "100"))) {
     con_exec(con, "INSERT OR IGNORE INTO app_config (key, value) VALUES (?, ?)", list(kv[1], kv[2]))
   }
-
+  
   roles <- list(c("PM", "PM"), c("PD", "PD"), c("Role 1", NA), c("Role 2", NA), c("Role 3", NA), c("Role 4", NA))
   for (r in roles) con_exec(con, "INSERT INTO roles (name, system_key) VALUES (?, ?)", list(r[1], r[2]))
-
+  
   hol <- default_holidays()
   placeholders <- paste(rep("(?, ?, ?)", nrow(hol)), collapse = ", ")
   params <- as.list(as.vector(t(as.matrix(hol[, c("name", "date", "type")]))))
@@ -150,6 +150,9 @@ default_holidays <- function() {
     d("New Year's Day", "2027-01-01"), d("Good Friday", "2027-03-26"), d("Easter Monday", "2027-03-29"),
     d("Early May Bank Holiday", "2027-05-03"), d("Spring Bank Holiday", "2027-05-31"),
     d("Summer Bank Holiday", "2027-08-30"), d("Christmas Day (substitute)", "2027-12-27"),
-    d("Boxing Day (substitute)", "2027-12-28")
+    d("Boxing Day (substitute)", "2027-12-28"),
+    d("New Year's Day (substitute)", "2028-01-03"), d("Good Friday", "2028-04-14"), d("Easter Monday", "2028-04-17"),
+    d("Early May Bank Holiday", "2028-05-01"), d("Spring Bank Holiday", "2028-05-29"),
+    d("Summer Bank Holiday", "2028-08-28"), d("Christmas Day", "2028-12-25"), d("Boxing Day", "2028-12-26")
   )
 }

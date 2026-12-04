@@ -3,7 +3,7 @@
 
 mod_input_ui <- function(id) {
   ns <- NS(id)
-
+  
   info_badge <- function(text) {
     tags$span(
       class = "badge rounded-circle bg-secondary text-white",
@@ -21,7 +21,7 @@ mod_input_ui <- function(id) {
       )
     )
   }
-
+  
   tagList(
     card(
       class = "mb-3",
@@ -44,8 +44,13 @@ mod_input_ui <- function(id) {
       class = "mb-3",
       card_hdr("Public holidays", "Bank holidays and university closure days. They are removed from everyone's working days. Add the dates for each new year here; weekends need not be added."),
       card_body(
-        selectInput(ns("hol_year"), "Year", choices = format(Sys.Date(), "%Y"), width = "140px"),
-        uiOutput(ns("hol_list")),
+        # hidden until asked for: click "Show public holidays" to open the list
+        tags$details(
+          class = "hol-details",
+          tags$summary("Show public holidays"),
+          selectInput(ns("hol_year"), "Year", choices = format(Sys.Date(), "%Y"), width = "140px"),
+          uiOutput(ns("hol_list"))
+        ),
         div(
           class = "d-flex flex-wrap align-items-end gap-2 mt-3",
           dateInput(ns("hol_date"), "Date", value = Sys.Date(), format = "dd/mm/yyyy", weekstart = 1, width = "150px"),
@@ -93,7 +98,7 @@ mod_input_ui <- function(id) {
 mod_input_server <- function(id, data_version, store) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-
+    
     # lv re-draws this tab's tables; data_version tells the other tabs to re-read.
     # Edits that don't change the layout don't redraw here, so keyboard focus is kept.
     lv <- reactiveVal(0)
@@ -101,16 +106,16 @@ mod_input_server <- function(id, data_version, store) {
       data_version(data_version() + 1)
       if (redraw) lv(lv() + 1)
     }
-
+    
     employees <- reactive({ lv(); repo_employees(all = TRUE) })
     roles <- reactive({ lv(); repo_roles() })
     types <- reactive({ lv(); repo_types() })
-
+    
     invalid <- function(msg = "Invalid value.") {
       showNotification(msg, type = "error")
       touch(TRUE) # redraw to restore the stored value
     }
-
+    
     # ================= Employees =================
     output$employees <- renderUI({
       e <- employees()
@@ -134,13 +139,13 @@ mod_input_server <- function(id, data_version, store) {
         )
       )
     })
-
+    
     pending_fte <- reactiveVal(NULL)
     observeEvent(input$emp_edit, {
       a <- input$emp_edit
       id <- as.integer(a$id)
       v <- a$value
-
+      
       if (identical(a$field, "fte")) {
         n <- suppressWarnings(as.numeric(v))
         if (is.na(n) || n < 0 || n > 1) return(invalid("FTE must be a number between 0 and 1."))
@@ -167,7 +172,7 @@ mod_input_server <- function(id, data_version, store) {
         ))
         return()
       }
-
+      
       vals <- switch(
         a$field,
         name = if (nzchar(trimws(v))) list(name = trimws(v)) else NULL,
@@ -193,7 +198,7 @@ mod_input_server <- function(id, data_version, store) {
         touch(TRUE)
       }
     })
-
+    
     observeEvent(input$add_emp, {
       showModal(modalDialog(
         title = "Add employee", easyClose = TRUE,
@@ -214,7 +219,7 @@ mod_input_server <- function(id, data_version, store) {
         touch(TRUE)
       }
     })
-
+    
     # ================= Personal holidays =================
     observe({
       e <- store$employees()
@@ -259,7 +264,7 @@ mod_input_server <- function(id, data_version, store) {
       touch(FALSE)
     })
     observeEvent(input$leave_emp, leave_v(leave_v() + 1), ignoreInit = TRUE)
-
+    
     # ================= Public holidays =================
     hol_v <- reactiveVal(0)
     observe({
@@ -304,7 +309,7 @@ mod_input_server <- function(id, data_version, store) {
       hol_v(hol_v() + 1)
       touch(FALSE)
     })
-
+    
     # ================= Roles =================
     output$roles <- renderUI({
       r <- roles()
@@ -356,7 +361,7 @@ mod_input_server <- function(id, data_version, store) {
         touch(TRUE)
       }
     })
-
+    
     # ================= Project types x role hours =================
     output$types <- renderUI({
       r <- roles()
@@ -408,13 +413,13 @@ mod_input_server <- function(id, data_version, store) {
         touch(TRUE)
       }
     })
-
+    
     # ================= Bulk Excel Template & Upload =================
     output$dl_template <- downloadHandler(
       filename = function() paste0("pentag-resource-planner-template-", Sys.Date(), ".xlsx"),
       content = function(file) build_template(file)
     )
-
+    
     observeEvent(input$up_excel, {
       req(input$up_excel)
       res <- tryCatch(
