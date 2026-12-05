@@ -237,7 +237,11 @@ mod_overview_server <- function(id, data_version, store) {
       starts <- head(starts, 120)
       ch <- stats::setNames(format(starts), format(starts, "%b %Y"))
       cur <- isolate(input$g_from)
-      updateSelectInput(session, "g_from", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else ch[[1]])
+      # keep the month the user picked; otherwise start at the current month (old finished projects must not push
+      # today's work off the chart), or at the nearest month the projects cover
+      now <- month_floor(Sys.Date())
+      dflt <- if (now %in% starts) now else if (now > max(starts)) max(starts) else min(starts)
+      updateSelectInput(session, "g_from", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else format(dflt))
     })
 
     output$gantt <- renderUI({
