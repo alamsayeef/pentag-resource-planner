@@ -26,7 +26,9 @@ theme <- bs_theme(
   base_font = font_collection("Outfit", "system-ui", "sans-serif")
 )
 
-ui <- page_navbar(
+# A function, so the page is built again for every visitor: the "this month" and "today" defaults (heatmap start,
+# holiday date) then follow the real date instead of the day the R process started.
+ui <- function(request) page_navbar(
   title = "PenTAG Resource Planner",
   window_title = "PenTAG Resource Planner",
   theme = theme,

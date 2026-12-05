@@ -64,7 +64,8 @@ mod_input_ui <- function(id) {
       class = "mb-3",
       card_hdr(
         "Roles",
-        "Rename roles by editing them in place. PM and PD are held by each project's PM and PD and can't be removed. A new role gets 50 hours in every project type and shows as unassigned on each project.",
+        paste0("Rename roles by editing them in place. PM and PD are held by each project's PM and PD and can't be removed. A new role gets ",
+               DEFAULT_ROLE_HOURS, " hours in every project type and shows as unassigned on each project."),
         ns("add_role"), "+ Add role"
       ),
       uiOutput(ns("roles"))
@@ -414,7 +415,7 @@ mod_input_server <- function(id, data_version, store) {
       showModal(modalDialog(
         title = "Add project type", easyClose = TRUE,
         textInput(ns("new_type"), "Project type name"),
-        p(class = "text-muted small", "New types start with 50 hours for every role."),
+        p(class = "text-muted small", paste("New types start with", DEFAULT_ROLE_HOURS, "hours for every role.")),
         footer = tagList(modalButton("Cancel"), actionButton(ns("save_type"), "Save project type", class = "btn-primary"))
       ))
     })
