@@ -126,7 +126,7 @@ mod_overview_server <- function(id, data_version, store) {
       df$ID[is.na(df$ID)] <- ""
       dt <- DT::datatable(
         df, rownames = FALSE, selection = "single",
-        options = list(pageLength = 5, lengthMenu = c(5, 10, 25, 50), dom = "lrtip")
+        options = list(pageLength = 5, lengthMenu = c(5, 10, 25, 50), dom = "lrtip", scrollX = TRUE)
       )
       dt <- DT::formatDate(
         dt, c("Start date", "End date"), method = "toLocaleDateString",

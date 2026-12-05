@@ -74,6 +74,9 @@ table th { font-weight: 500; color: #4b5563; white-space: nowrap; }
    over what is below instead of forcing a scrollbar. (Wide tables still scroll sideways inside
    .table-responsive only.) Do not remove: bslib cards otherwise clip their contents. */
 .card, .bslib-card, .card-body, .bslib-card .card-body { overflow: visible !important; }
+/* A DataTable widget is given a fixed 400px flex height inside a card. When its paging bar wraps on a narrow screen the
+   content is taller than that, and the pager spills out over the card below. Let the table take the height it needs. */
+.card .datatables.html-widget { flex: none !important; height: auto !important; }
 .selectize-dropdown { z-index: 2000 !important; }
 .selectize-dropdown-content { max-height: 70vh !important; }
 .filter-inline .shiny-input-container { margin-bottom: 0; }
