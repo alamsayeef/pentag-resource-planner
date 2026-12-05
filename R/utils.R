@@ -1,6 +1,9 @@
 # Small shared helpers: constants, formatting, and raw-HTML inputs.
 # Nothing here touches the database.
 
+# Hours a new role or project type starts with for every pairing (editable per project type on the Input tab)
+DEFAULT_ROLE_HOURS <- 50
+
 STATUSES <- c("Ongoing", "Incoming", "Completed", "Removed")
 PLANNING_STATUSES <- c("Ongoing", "Incoming", "Completed")
 STATUS_COLOURS <- c(Ongoing = "#00a87e", Incoming = "#60a5fa", Completed = "#9ca3af", Removed = "#fca5a5")

@@ -102,9 +102,7 @@ xl_date <- function(x) {
 parse_import <- function(path) {
   sheets <- readxl::excel_sheets(path)
   errs <- character()
-  warns <- character()
   E <- function(m) errs <<- c(errs, m)
-  W <- function(m) warns <<- c(warns, m)
   nn <- function(x) tolower(gsub("[^A-Za-z0-9]", "", x))
   low <- function(x) tolower(trimws(x))
   txt <- function(x) {
@@ -309,7 +307,7 @@ parse_import <- function(path) {
       nrow(employees) + nrow(leave) + nrow(hours) + nrow(projects) + nrow(assignments) == 0) {
     E("No data found. Fill in at least one sheet (keep the sheet names and header rows as in the template).")
   }
-  list(ok = length(errs) == 0, errors = errs, warnings = warns,
+  list(ok = length(errs) == 0, errors = errs,
        data = list(roles = roles, types = all_types, employees = employees, leave = leave,
                    hours = hours, projects = projects, assignments = assignments))
 }

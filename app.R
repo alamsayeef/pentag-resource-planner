@@ -2,6 +2,10 @@
 # Run with: shiny::runApp()   (working directory = this folder)
 # Shiny automatically sources every file in R/ before this runs.
 
+# The server clock is UTC; the team works on UK time. Without this, "today" is the day before between 00:00 and 01:00
+# in summer, and a default month or an import date can be a day out.
+Sys.setenv(TZ = "Europe/London")
+
 library(shiny)
 library(bslib)
 library(DBI)

@@ -111,9 +111,11 @@ db_init <- function() {
   con <- db_acquire()
   on.exit(db_release(con))
   
+  # Only "the table is not there yet" means a new database. Any other error (connection, permission) must stop here
+  # with its own message, not fall through to seeding an existing database.
   ready <- tryCatch(
     as.numeric(con_query(con, "SELECT CAST(COUNT(*) AS INTEGER) AS n FROM roles")$n) > 0,
-    error = function(e) FALSE
+    error = function(e) if (grepl("does not exist|no such table", conditionMessage(e), ignore.case = TRUE)) FALSE else stop(e)
   )
   if (ready) return(invisible(TRUE))
   

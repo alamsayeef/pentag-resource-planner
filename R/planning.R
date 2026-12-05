@@ -80,8 +80,6 @@ fte_at <- function(fte_hist, date) {
   fte_for_days(as.Date(date), fte_hist)[1]
 }
 
-available_hours <- function(fte, hours_per_day, n_days) round(fte * hours_per_day * n_days, 2)
-
 # Hours available over specific working days, using the FTE in force on each day
 available_hours_days <- function(days, fte_hist, hours_per_day) {
   round(sum(fte_for_days(days, fte_hist)) * hours_per_day, 2)

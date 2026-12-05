@@ -47,10 +47,10 @@ repo_role_add <- function(name) {
     } else {
       rid <- con_insert(con, "INSERT INTO roles (name) VALUES (?)", list(name))
     }
-    # every project type gets 50h for the new role (keeps edited hours if it existed)
+    # every project type gets the default hours for the new role (keeps edited hours if it existed)
     con_exec(
       con,
-      "INSERT OR IGNORE INTO role_hours (project_type_id, role_id, hours) SELECT id, CAST(? AS INTEGER), 50 FROM project_types",
+      sprintf("INSERT OR IGNORE INTO role_hours (project_type_id, role_id, hours) SELECT id, CAST(? AS INTEGER), %d FROM project_types", DEFAULT_ROLE_HOURS),
       list(rid)
     )
   })
@@ -153,7 +153,7 @@ repo_type_add <- function(name) {
     tid <- con_insert(con, "INSERT INTO project_types (name) VALUES (?)", list(name))
     con_exec(
       con,
-      "INSERT INTO role_hours (project_type_id, role_id, hours) SELECT CAST(? AS INTEGER), id, 50 FROM roles WHERE is_active = 1",
+      sprintf("INSERT INTO role_hours (project_type_id, role_id, hours) SELECT CAST(? AS INTEGER), id, %d FROM roles WHERE is_active = 1", DEFAULT_ROLE_HOURS),
       list(tid)
     )
     tid
@@ -296,10 +296,10 @@ repo_import_apply <- function(d) {
     }
     type_id <- function(nm) if (is.na(nm)) NA_integer_ else as.integer(types$id[find(nm, types$name)])
 
-    # every project type x active role pair without hours starts at 50 (same rule as the Input tab)
+    # every project type x active role pair without hours starts at DEFAULT_ROLE_HOURS (same rule as the Input tab)
     x(paste(
       "INSERT INTO role_hours (project_type_id, role_id, hours)",
-      "SELECT pt.id, r.id, 50 FROM project_types pt CROSS JOIN roles r",
+      sprintf("SELECT pt.id, r.id, %d FROM project_types pt CROSS JOIN roles r", DEFAULT_ROLE_HOURS),
       "WHERE r.is_active = 1 AND NOT EXISTS",
       "(SELECT 1 FROM role_hours rh WHERE rh.project_type_id = pt.id AND rh.role_id = r.id)"
     ))

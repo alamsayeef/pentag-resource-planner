@@ -437,7 +437,7 @@ mod_input_server <- function(id, data_version, store) {
       req(input$up_excel)
       res <- tryCatch(
         parse_import(input$up_excel$datapath),
-        error = function(e) list(ok = FALSE, errors = paste("Could not read the file:", conditionMessage(e)), warnings = character())
+        error = function(e) list(ok = FALSE, errors = paste("Could not read the file:", conditionMessage(e)))
       )
       if (!res$ok) {
         showModal(modalDialog(
@@ -461,7 +461,6 @@ mod_input_server <- function(id, data_version, store) {
                 n$employees, n$roles, n$types, n$hours, n$projects, n$assignments, n$leave),
         type = "message", duration = 12
       )
-      for (w in res$warnings) showNotification(w, type = "warning", duration = 15)
       touch(TRUE)
       leave_v(leave_v() + 1)
     })
