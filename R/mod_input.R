@@ -337,9 +337,21 @@ mod_input_server <- function(id, data_version, store) {
       pending_role(as.integer(input$role_remove$id))
       r <- roles()
       nm <- r$name[r$id == pending_role()]
+      # people still assigned to this role: their hours stop counting while the role is removed
+      a <- store$assignments()
+      a <- a[a$role_id == pending_role(), , drop = FALSE]
+      pr <- store$projects()
+      pnames <- pr$name[match(unique(a$project_id), pr$id)]
       showModal(modalDialog(
         title = "Remove role", easyClose = TRUE,
-        paste0("Remove \u201c", nm, "\u201d? It disappears from all tabs and from anyone's primary role. Past data is kept."),
+        p(paste0("Remove \u201c", nm, "\u201d? It disappears from all tabs and from anyone's primary role. Past data is kept.")),
+        if (nrow(a) > 0) div(
+          class = "alert alert-warning mb-0",
+          strong(sprintf("%d assignment%s on %d project%s use this role: ", nrow(a), if (nrow(a) == 1) "" else "s",
+                         length(pnames), if (length(pnames) == 1) "" else "s")),
+          paste0(paste(c(head(pnames, 8), if (length(pnames) > 8) sprintf("and %d more", length(pnames) - 8)), collapse = ", "),
+                 ". Their hours stop counting on every heatmap while the role is removed. Adding the role again brings them back.")
+        ),
         footer = tagList(modalButton("Cancel"), actionButton(ns("role_remove_ok"), "Remove", class = "btn-danger"))
       ))
     })
