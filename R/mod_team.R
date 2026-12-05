@@ -49,9 +49,7 @@ mod_team_server <- function(id, data_version, store) {
           tags$td(class = "fw-semibold", e$name),
           tags$td(e$primary_role %or% "\u2014"),
           tags$td(sprintf("%.1f", e$fte)),
-          lapply(seq_len(nrow(mon)), function(j) {
-            tags$td(class = paste("fw-semibold", paste0("rag-", mon$rag[j])), cell_text(mon[j, ], input$mode))
-          })
+          lapply(seq_len(nrow(mon)), function(j) heat_cell(mon[j, ], input$mode))
         )
       })
       tagList(
@@ -63,11 +61,7 @@ mod_team_server <- function(id, data_version, store) {
             tags$tbody(rows)
           )
         ),
-        div(
-          class = "legend",
-          span(class = "rag-GREEN", "\u2264 80%"), span(class = "rag-AMBER", "81\u2013100%"),
-          span(class = "rag-RED", "> 100%"), span(class = "rag-UNAVAILABLE", "No available hours")
-        )
+        heatmap_legend()
       )
     })
   })

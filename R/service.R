@@ -82,6 +82,7 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
   lapply(employee_ids, function(eid) {
     leave <- leave_to_days(d$leave[d$leave$employee_id == eid, , drop = FALSE])
     hist <- d$fte[d$fte$employee_id == eid, , drop = FALSE]
+    my_leave <- d$leave[d$leave$employee_id == eid, , drop = FALSE]
     rows <- list()
     mat <- list()
     for (i in seq_len(nrow(sp))) {
@@ -106,8 +107,11 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
       avail <- available_hours_days(md, hist, hpd)
       load <- if (is.null(mat)) 0 else round(sum(mat[, mw$key[j]]), 2)
       util <- if (avail > 0) round(load / avail * 100, 1) else 0
+      lo <- leave_overlap(my_leave, mw$start[j], mw$end[j], d$hol)   # leave on working days of this month
       data.frame(key = mw$key[j], available = avail, load = load, util = util, spare = round(avail - load, 2),
                  rag = rag_status(util, avail, d$cfg$rag_green_max, d$cfg$rag_amber_max, load),
+                 leave_days = sum(lo$days),
+                 leave_text = paste(sprintf("%s \u2013 %s", fmt_date(lo$start), fmt_date(lo$end)), collapse = "; "),
                  stringsAsFactors = FALSE)
     }))
     list(projects = projects, matrix = mat, monthly = monthly)

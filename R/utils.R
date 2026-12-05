@@ -133,3 +133,22 @@ fmt_date <- function(x) {
   d <- as.Date(x)
   ifelse(is.na(d), "", format(d, "%d %b %Y"))
 }
+
+# One heatmap cell: traffic-light colour, plus diagonal lines and a tooltip when the person has leave that month
+heat_cell <- function(m, mode = "util") {
+  on_leave <- m$leave_days > 0
+  htmltools::tags$td(
+    class = paste("fw-semibold", paste0("rag-", m$rag), if (on_leave) "has-leave"),
+    title = if (on_leave) paste("On leave:", m$leave_text),
+    cell_text(m, mode)
+  )
+}
+
+heatmap_legend <- function() {
+  htmltools::div(
+    class = "legend",
+    htmltools::span(class = "rag-GREEN", "\u2264 80%"), htmltools::span(class = "rag-AMBER", "81\u2013100%"),
+    htmltools::span(class = "rag-RED", "> 100%"), htmltools::span(class = "rag-UNAVAILABLE", "No available hours"),
+    htmltools::span(class = "has-leave legend-leave", "Diagonal lines = on leave that month")
+  )
+}
