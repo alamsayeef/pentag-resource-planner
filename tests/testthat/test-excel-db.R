@@ -21,3 +21,12 @@ test_that("default holidays cover 2026-2028, once per date, on weekdays", {
   expect_true(all(as.integer(format(as.Date(h$date), "%u")) <= 5))   # substitute days keep them off weekends
   expect_equal(sum(substr(h$date, 1, 4) == "2028"), 8)
 })
+test_that("the Excel template has headers only, no sample rows", {
+  f <- tempfile(fileext = ".xlsx")
+  build_template(f)
+  sheets <- setdiff(readxl::excel_sheets(f), "READ ME")
+  expect_equal(length(sheets), 7)
+  for (sh in sheets) expect_equal(nrow(readxl::read_excel(f, sheet = sh)), 0, info = sh)
+  expect_equal(names(readxl::read_excel(f, sheet = "Projects")),
+               c("ID", "Project title", "Project type", "Status", "PM", "PD", "Start date", "End date"))
+})

@@ -30,8 +30,11 @@ build_template <- function(file) {
       openxlsx::addStyle(wb, name, date_style, rows = 2:1000, cols = cidx, gridExpand = TRUE, stack = TRUE)
     }
   }
+  # A list that points at the workbook's own sheets only suggests: with blank sheets it starts empty, and people or
+  # roles that already exist in the app are not on those sheets. The import checks every name anyway.
   pick <- function(sheet, cols, value) {
-    openxlsx::dataValidation(wb, sheet, cols = cols, rows = 2:1000, type = "list", value = value)
+    openxlsx::dataValidation(wb, sheet, cols = cols, rows = 2:1000, type = "list", value = value,
+                             showErrorMsg = startsWith(value, '"'))
   }
 
   openxlsx::addWorksheet(wb, "READ ME")
@@ -48,36 +51,22 @@ build_template <- function(file) {
     "Projects: ID is optional (letters and numbers only). PM and PD are people's names. Projects are matched by ID, or by title if ID is blank.",
     "Project roles: one row per person per role per project. Do not list PM or PD here: they are set on the Projects sheet.",
     "Personal holidays: one row per date range. Weekends inside a range are skipped automatically.",
-    "The sample rows under the headers are examples: delete or overwrite them before importing."
+    "The sheets start empty on purpose: nothing is imported except what you type in."
   )), headerStyle = hdr)
   openxlsx::setColWidths(wb, "READ ME", cols = 1, widths = 140)
 
-  add(XL$employees, data.frame(
-    Employee = c("Jane Doe", "John Smith"), `Primary role` = c("Role 1", "Role 2"),
-    `Employment status` = c("Active", "Active"), FTE = c(1.0, 0.8), check.names = FALSE, stringsAsFactors = FALSE
-  ))
-  add(XL$leave, data.frame(
-    Employee = "Jane Doe", `Start date` = as.Date("2026-12-21"), `End date` = as.Date("2026-12-24"),
-    check.names = FALSE, stringsAsFactors = FALSE
-  ), date_cols = c(2, 3))
-  add(XL$roles, data.frame(Role = c("PM", "PD", "Role 1", "Role 2", "Role 3", "Role 4"), stringsAsFactors = FALSE))
-  add(XL$types, data.frame(`Project type` = c("Project Type 1", "Project Type 2", "Project Type 3"),
-                           check.names = FALSE, stringsAsFactors = FALSE))
-  add(XL$hours, data.frame(
-    `Project type` = c("Project Type 1", "Project Type 1", "Project Type 2"), Role = c("Role 1", "Role 2", "Role 1"),
-    Hours = c(50, 60, 45), check.names = FALSE, stringsAsFactors = FALSE
-  ))
-  add(XL$projects, data.frame(
-    ID = c("P2026A", "P2027A"), `Project title` = c("Health Economics Evaluation 2026", "Clinical Pathway Model 2027"),
-    `Project type` = c("Project Type 1", "Project Type 2"), Status = c("Ongoing", "Incoming"),
-    PM = c("Jane Doe", "John Smith"), PD = c("John Smith", "Jane Doe"),
-    `Start date` = as.Date(c("2026-09-01", "2027-01-15")), `End date` = as.Date(c("2026-12-31", "2027-12-31")),
-    check.names = FALSE, stringsAsFactors = FALSE
-  ), date_cols = c(7, 8))
-  add(XL$assignments, data.frame(
-    Project = c("P2026A", "P2026A"), Role = c("Role 1", "Role 2"), Employee = c("Jane Doe", "John Smith"),
-    stringsAsFactors = FALSE
-  ))
+  # Header rows only. Sample rows were removed: uploading the unedited template used to add made-up people and projects.
+  blank <- function(...) {
+    cn <- c(...)
+    as.data.frame(stats::setNames(rep(list(character()), length(cn)), cn), check.names = FALSE, stringsAsFactors = FALSE)
+  }
+  add(XL$employees, blank("Employee", "Primary role", "Employment status", "FTE"))
+  add(XL$leave, blank("Employee", "Start date", "End date"), date_cols = c(2, 3))
+  add(XL$roles, blank("Role"))
+  add(XL$types, blank("Project type"))
+  add(XL$hours, blank("Project type", "Role", "Hours"))
+  add(XL$projects, blank("ID", "Project title", "Project type", "Status", "PM", "PD", "Start date", "End date"), date_cols = c(7, 8))
+  add(XL$assignments, blank("Project", "Role", "Employee"))
 
   # dropdowns so typos cannot happen in Excel
   emp_ref <- "'Employees'!$A$2:$A$1000"
