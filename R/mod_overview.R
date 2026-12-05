@@ -270,13 +270,14 @@ mod_overview_server <- function(id, data_version, store) {
         r <- shown[i, ]
         s <- max(r$s, t_start)
         e <- min(r$e, t_end)
-        width <- max(0.6, (as.numeric(e - s) + 1) / total * 100)
+        # at least 0.6% wide so a short project stays visible, but never past the right edge of the chart
+        width <- min(max(0.6, (as.numeric(e - s) + 1) / total * 100), 100 - pct(s))
         colr <- unname(STATUS_COLOURS[r$status]) %or% "#9ca3af"
         tip <- sprintf("%s\n%s \u2013 %s\nStatus: %s", r$name, fmt_date(r$start_date), fmt_date(r$end_date), r$status)
         tags$div(
           class = "gantt-row",
           tags$div(class = "gantt-label", title = r$name,
-                   if (!is.na(r$code) && nzchar(r$code)) tags$span(class = "gantt-code", r$code), r$name),
+                   if (!is.na(r$code) && nzchar(r$code)) tags$span(class = "gantt-code", r$code), tags$span(class = "gantt-name", r$name)),
           tags$div(class = "gantt-track",
                    tags$div(class = "gantt-bar", title = tip,
                             style = sprintf("left:%.3f%%;width:%.3f%%;background:%s", pct(s), width, colr)))

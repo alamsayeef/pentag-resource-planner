@@ -90,7 +90,11 @@ table th { font-weight: 500; color: #4b5563; white-space: nowrap; }
 .gantt-label { padding: 0 1rem; font-size: .875rem; font-weight: 500; color: #374151; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; border-right: 1px solid #f1f5f4; height: 100%; display: flex; align-items: center; }
 .gantt-head .gantt-label { border-right: 0; }
-.gantt-code { color: #9ca3af; font-weight: 400; font-size: .75rem; margin-right: .5rem; }
+.gantt-code { color: #9ca3af; font-weight: 400; font-size: .75rem; margin-right: .5rem; flex: none; }
+/* ellipsis only works on a block-level text element, not on the flex label itself, so the title sits in its own span */
+.gantt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a bar never spills out of its row (the 8px minimum width could otherwise poke past the right edge) */
+.gantt-row .gantt-track { overflow: hidden; }
 .gantt-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 20px; border-radius: 999px;
   min-width: 8px; opacity: .9; transition: opacity .15s; cursor: default; }
 .gantt-bar:hover { opacity: 1; }
