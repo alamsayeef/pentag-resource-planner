@@ -115,8 +115,9 @@ mod_overview_server <- function(id, data_version, store) {
     })
 
     # ---- grid ----
-    output$table <- DT::renderDT({
-      p <- filtered()
+    # The grid is drawn ONCE; later data changes are pushed into it with a proxy, so the page, the page size and the
+    # selected row survive (redrawing it used to jump back to page 1 and drop the selection).
+    grid_data <- function(p) {
       df <- data.frame(
         p$id, p$code %or% rep("", nrow(p)), p$name, p$type_name, p$status, p$pm_name, p$pd_name,
         as.Date(p$start_date), as.Date(p$end_date),
@@ -124,6 +125,12 @@ mod_overview_server <- function(id, data_version, store) {
       )
       names(df) <- c("#", "ID", "Project title", "Project type", "Status", "PM", "PD", "Start date", "End date")
       df$ID[is.na(df$ID)] <- ""
+      df
+    }
+    shown <- reactiveVal(NULL)   # what the grid currently displays: row numbers the browser sends back refer to THIS
+    output$table <- DT::renderDT({
+      df <- grid_data(isolate(filtered()))
+      shown(df)
       dt <- DT::datatable(
         df, rownames = FALSE, selection = "single",
         options = list(pageLength = 5, lengthMenu = c(5, 10, 25, 50), dom = "lrtip", scrollX = TRUE)
@@ -140,11 +147,31 @@ mod_overview_server <- function(id, data_version, store) {
         )
       )
     })
+    grid <- DT::dataTableProxy("table")
+    last_filters <- list("All", "All", "All", "All")   # the dropdowns start on All
+    observeEvent(filtered(), {
+      keys <- list(input$status, input$type, input$pm, input$pd)
+      filters_changed <- !identical(keys, last_filters)
+      last_filters <<- keys
+      old <- shown()
+      prev_id <- if (length(input$table_rows_selected) == 1 && !is.null(old)) old[["#"]][input$table_rows_selected] else NULL
+      df <- grid_data(filtered())
+      shown(df)
+      DT::replaceData(grid, df, rownames = FALSE, resetPaging = filters_changed, clearSelection = "none")
+      # keep the same PROJECT selected (by its id), never the same row number: rows move when someone else adds or deletes
+      keep <- if (!filters_changed && !is.null(prev_id)) which(df[["#"]] == prev_id) else integer(0)
+      DT::selectRows(grid, keep)
+    }, ignoreInit = TRUE)
 
+    # The project behind the selected row. Looked up by id in the data the grid actually shows, so a stale row number
+    # can never point at a different project (Delete selected would otherwise hit the wrong one).
     selected_project <- reactive({
       idx <- input$table_rows_selected
-      if (length(idx) != 1) return(NULL)
-      filtered()[idx, , drop = FALSE]
+      df <- shown()
+      if (length(idx) != 1 || is.null(df) || idx > nrow(df)) return(NULL)
+      p <- projects()
+      p <- p[p$id == df[["#"]][idx], , drop = FALSE]
+      if (nrow(p) == 1) p else NULL
     })
 
     # ---- add / edit ----
