@@ -67,7 +67,7 @@ project_detail <- function(project_id, d = load_planning_data()) {
 # ---- capacity ----------------------------------------------------------------
 # For each employee: their projects in the chosen statuses, hours per project per month, and a
 # monthly table (available, load, utilisation, spare hours, traffic light) for 12 months from `from`.
-compute_capacity <- function(employee_ids, statuses, from, d) {
+compute_capacity <- function(employee_ids, statuses, from, d, detail = TRUE) {
   mw <- month_window(from)
   sp <- d$projects[d$projects$status %in% statuses, , drop = FALSE]
   hpd <- d$cfg$standard_hours_per_day
@@ -92,6 +92,7 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
       total <- sum(mine$hours)
       days <- load_days(proj_days[[i]], sp$start_date[i], sp$end_date[i], leave)
       mat[[length(mat) + 1]] <- spread_hours(total, days, mw$key)
+      if (!detail) next   # the Team heatmap only needs the monthly table: skip the per-project rows
       rows[[length(rows) + 1]] <- data.frame(
         id = sp$id[i], code = sp$code[i], name = sp$name[i], type_name = sp$type_name[i], status = sp$status[i],
         pm_name = sp$pm_name[i], pd_name = sp$pd_name[i], start_date = sp$start_date[i], end_date = sp$end_date[i],
@@ -101,19 +102,24 @@ compute_capacity <- function(employee_ids, statuses, from, d) {
     projects <- if (length(rows)) do.call(rbind, rows) else NULL
     mat <- if (length(mat)) do.call(rbind, mat) else NULL
     
-    monthly <- do.call(rbind, lapply(seq_len(nrow(mw)), function(j) {
+    # one pass over the months with plain vectors, then ONE data frame (building 12 small ones per person was the slow part)
+    n <- nrow(mw)
+    avail <- load <- numeric(n)
+    leave_days <- integer(n)
+    leave_text <- character(n)
+    for (j in seq_len(n)) {
       md <- month_days[[j]]
-      md <- md[!(md %in% leave)]
-      avail <- available_hours_days(md, hist, hpd)
-      load <- if (is.null(mat)) 0 else round(sum(mat[, mw$key[j]]), 2)
-      util <- if (avail > 0) round(load / avail * 100, 1) else 0
+      avail[j] <- available_hours_days(md[!(md %in% leave)], hist, hpd)
+      load[j] <- if (is.null(mat)) 0 else round(sum(mat[, mw$key[j]]), 2)
+      if (nrow(my_leave) == 0) next   # most people: no leave at all, skip the work
       lo <- leave_overlap(my_leave, mw$start[j], mw$end[j], d$hol)   # leave on working days of this month
-      data.frame(key = mw$key[j], available = avail, load = load, util = util, spare = round(avail - load, 2),
-                 rag = rag_status(util, avail, d$cfg$rag_green_max, d$cfg$rag_amber_max, load),
-                 leave_days = sum(lo$days),
-                 leave_text = paste(sprintf("%s \u2013 %s", fmt_date(lo$start), fmt_date(lo$end)), collapse = "; "),
-                 stringsAsFactors = FALSE)
-    }))
+      leave_days[j] <- sum(lo$days)
+      leave_text[j] <- paste(sprintf("%s \u2013 %s", fmt_date(lo$start), fmt_date(lo$end)), collapse = "; ")
+    }
+    util <- ifelse(avail > 0, round(load / avail * 100, 1), 0)
+    monthly <- data.frame(key = mw$key, available = avail, load = load, util = util, spare = round(avail - load, 2),
+                          rag = vapply(seq_len(n), function(j) rag_status(util[j], avail[j], d$cfg$rag_green_max, d$cfg$rag_amber_max, load[j]), ""),
+                          leave_days = leave_days, leave_text = leave_text, stringsAsFactors = FALSE)
     list(projects = projects, matrix = mat, monthly = monthly)
   })
 }
@@ -142,7 +148,7 @@ leave_conflict <- function(project_id, employee_id, role_id = NA_integer_, lead 
   for (k in 0:4) {                       # 12-month windows, up to 5 years of project length
     from <- seq(first, by = "month", length.out = 12 * k + 1)[12 * k + 1]
     if (from > as.Date(p$end_date)) break
-    m <- compute_capacity(employee_id, statuses, from, d2)[[1]]$monthly
+    m <- compute_capacity(employee_id, statuses, from, d2, detail = FALSE)[[1]]$monthly
     m <- m[m$key %in% proj_keys & m$rag == "RED", , drop = FALSE]
     if (nrow(m)) hit <- rbind(hit, m[, c("key", "available", "load", "util")])
   }
@@ -161,6 +167,6 @@ employee_planning <- function(employee_id, scope, from = Sys.Date(), d = load_pl
 # Every active employee, for the Team tab.
 team_planning <- function(scope, from = Sys.Date(), d = load_planning_data()) {
   emps <- active_only(d$emps)
-  res <- compute_capacity(emps$id, scope_statuses(scope), from, d)
+  res <- compute_capacity(emps$id, scope_statuses(scope), from, d, detail = FALSE)
   list(employees = emps, months = month_window(from), result = stats::setNames(res, as.character(emps$id)))
 }

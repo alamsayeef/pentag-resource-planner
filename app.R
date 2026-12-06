@@ -52,21 +52,21 @@ server <- function(input, output, session) {
   # Shared counter: every write bumps it.
   data_version <- reactiveVal(0)
 
-  # Shared store: each table is read ONCE per change and every tab uses the same copy.
-  # (A reactive runs its query the first time it is used, then serves the cached result until
-  #  data_version changes.) Employees include inactive ones: use active_only() for dropdowns.
-  store <- list(
-    projects    = reactive({ data_version(); repo_projects() }),
-    employees   = reactive({ data_version(); repo_employees(all = TRUE) }),
-    roles       = reactive({ data_version(); repo_roles() }),
-    types       = reactive({ data_version(); repo_types() }),
-    role_hours  = reactive({ data_version(); repo_role_hours() }),
-    assignments = reactive({ data_version(); repo_assignments() }),
-    leave       = reactive({ data_version(); repo_leave() }),
-    fte         = reactive({ data_version(); repo_fte_history() }),
-    holidays    = reactive({ data_version(); repo_holidays() }),
-    config      = reactive(repo_config_values(CONFIG_DEFAULTS)) # settings never change in the app: once per session
+  # Shared store: each table is read when data_version changes (one connection for all of them), and a table only
+  # tells the tabs when its CONTENT changed. Opening a tab bumps data_version, but if nobody saved anything the
+  # tables are identical, so nothing is redrawn or recomputed (the Team heatmap in particular).
+  # Employees include inactive ones: use active_only() for dropdowns.
+  fetchers <- list(
+    projects = repo_projects, employees = function() repo_employees(all = TRUE), roles = repo_roles, types = repo_types,
+    role_hours = repo_role_hours, assignments = repo_assignments, leave = repo_leave, fte = repo_fte_history,
+    holidays = repo_holidays
   )
+  store <- lapply(fetchers, function(f) reactiveVal(NULL))
+  observeEvent(data_version(), {
+    fresh <- db_hold(function() lapply(fetchers, function(f) f()))
+    for (nm in names(fresh)) if (!identical(fresh[[nm]], isolate(store[[nm]]()))) store[[nm]](fresh[[nm]])
+  })
+  store$config <- reactive(repo_config_values(CONFIG_DEFAULTS)) # settings never change in the app: once per session
 
   # Opening a tab re-reads the data, so edits other people saved meanwhile show up (each browser keeps its own copy).
   observeEvent(input$main_tab, data_version(data_version() + 1), ignoreInit = TRUE)

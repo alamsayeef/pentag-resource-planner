@@ -21,7 +21,10 @@ mod_project_ui <- function(id) {
 mod_project_server <- function(id, data_version, store) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    bump <- function() data_version(data_version() + 1)
+    # `redraw` forces the detail view to be drawn again even when the saved data did not change (a cancelled or failed
+    # change must put the dropdown back to its saved value); data_version alone is not enough, it only redraws on new data.
+    redraw <- reactiveVal(0)
+    bump <- function() { data_version(data_version() + 1); redraw(redraw() + 1) }
     
     # project dropdown follows the chosen status (and refreshes after edits elsewhere)
     observe({
@@ -113,6 +116,7 @@ mod_project_server <- function(id, data_version, store) {
     })
     
     output$detail <- renderUI({
+      redraw()
       if (is.null(input$project) || input$project == "") {
         return(card(card_body(class = "text-center text-muted py-5", "Select a status and a project to see its details.")))
       }

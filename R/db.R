@@ -81,9 +81,20 @@ con_insert <- function(con, sql, params = NULL) {
 
 # ---- one-shot helpers (acquire, run, release) ----
 db_read <- function(sql, params = NULL) {
+  if (!is.null(.db_env$held)) return(con_query(.db_env$held, sql, params))   # inside db_hold(): reuse its connection
   con <- db_acquire()
   on.exit(db_release(con))
   con_query(con, sql, params)
+}
+
+# Run fn() with ONE connection for all its db_read() calls (a reload reads 9 tables: one checkout instead of nine).
+# The R process handles one request at a time and fn() never waits, so no other session can see the held connection.
+db_hold <- function(fn) {
+  if (!is.null(.db_env$held)) return(fn())
+  con <- db_acquire()
+  .db_env$held <- con
+  on.exit({ .db_env$held <- NULL; db_release(con) })
+  fn()
 }
 
 db_write <- function(sql, params = NULL) {
