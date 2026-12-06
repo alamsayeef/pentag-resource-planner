@@ -29,6 +29,7 @@ theme <- bs_theme(
 # A function, so the page is built again for every visitor: the "this month" and "today" defaults (heatmap start,
 # holiday date) then follow the real date instead of the day the R process started.
 ui <- function(request) page_navbar(
+  id = "main_tab",
   title = "PenTAG Resource Planner",
   window_title = "PenTAG Resource Planner",
   theme = theme,
@@ -66,6 +67,9 @@ server <- function(input, output, session) {
     holidays    = reactive({ data_version(); repo_holidays() }),
     config      = reactive(repo_config_values(CONFIG_DEFAULTS)) # settings never change in the app: once per session
   )
+
+  # Opening a tab re-reads the data, so edits other people saved meanwhile show up (each browser keeps its own copy).
+  observeEvent(input$main_tab, data_version(data_version() + 1), ignoreInit = TRUE)
 
   mod_overview_server("overview", data_version, store)
   mod_project_server("project", data_version, store)
