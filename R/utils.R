@@ -4,6 +4,20 @@
 # Hours a new role or project type starts with for every pairing (editable per project type on the Input tab)
 DEFAULT_ROLE_HOURS <- 50
 
+# Dates the app accepts (projects, leave, holidays). Change here only. A typo such as year 0026 or 2926 would otherwise
+# make the capacity maths build thousands of days. DATE_FLOOR: leave that ended before DATE_MIN but after this is real
+# history and is skipped quietly on import; anything earlier than DATE_FLOOR is treated as a typo.
+DATE_MIN <- as.Date("2025-01-01")
+DATE_MAX <- as.Date("2032-12-31")
+DATE_FLOOR <- as.Date("2000-01-01")
+date_range_text <- function() paste(format(DATE_MIN, "%d/%m/%Y"), "and", format(DATE_MAX, "%d/%m/%Y"))
+# Backstop for every write: stop with a plain message if a date is outside the allowed range
+check_dates <- function(...) {
+  d <- as.Date(unlist(lapply(list(...), function(x) if (is.null(x)) NA_character_ else format(as.Date(x)))))
+  if (any(is.na(d) | d < DATE_MIN | d > DATE_MAX)) stop("Dates must be between ", date_range_text(), ".", call. = FALSE)
+  invisible(TRUE)
+}
+
 STATUSES <- c("Ongoing", "Incoming", "Completed", "Removed")
 PLANNING_STATUSES <- c("Ongoing", "Incoming", "Completed")
 STATUS_COLOURS <- c(Ongoing = "#00a87e", Incoming = "#60a5fa", Completed = "#9ca3af", Removed = "#fca5a5")

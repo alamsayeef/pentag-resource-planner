@@ -130,6 +130,7 @@ repo_leave <- function(employee_id = NULL) {
 }
 
 repo_leave_add <- function(employee_id, start_date, end_date) {
+  check_dates(start_date, end_date)
   db_write(
     "INSERT INTO employee_leave (employee_id, start_date, end_date) VALUES (?, ?, ?)",
     list(employee_id, format(start_date), format(end_date))
@@ -143,6 +144,7 @@ repo_holidays_table <- function() db_read("SELECT id, name, date, holiday_type F
 repo_holidays <- function() as.Date(db_read("SELECT date FROM org_holidays")$date)
 
 repo_holiday_add <- function(name, date, type = "Bank Holiday") {
+  check_dates(date)
   db_write("INSERT INTO org_holidays (name, date, holiday_type) VALUES (?, ?, ?)", list(name, format(date), type))
 }
 
@@ -193,6 +195,7 @@ repo_projects <- function() {
 PROJECT_COLS <- c("code", "name", "project_type_id", "status", "start_date", "end_date", "pm_id", "pd_id")
 
 repo_project_add <- function(values) {
+  check_dates(values$start_date, values$end_date)
   db_insert(
     sprintf("INSERT INTO projects (%s) VALUES (%s)", paste(PROJECT_COLS, collapse = ", "),
             paste(rep("?", length(PROJECT_COLS)), collapse = ", ")),
@@ -200,7 +203,10 @@ repo_project_add <- function(values) {
   )
 }
 
-repo_project_update <- function(id, values) repo_update("projects", id, values, PROJECT_COLS)
+repo_project_update <- function(id, values) {
+  if (!is.null(values$start_date) || !is.null(values$end_date)) check_dates(values$start_date, values$end_date)
+  repo_update("projects", id, values, PROJECT_COLS)
+}
 
 repo_project_delete <- function(id) db_write("DELETE FROM projects WHERE id = ?", list(id))
 

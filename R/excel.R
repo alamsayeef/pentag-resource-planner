@@ -207,14 +207,18 @@ parse_import <- function(path) {
     if (!is.null(cc)) {
       s <- xl_date(cc[["Start date"]])
       e <- xl_date(cc[["End date"]])
+      keep <- rep(TRUE, nrow(df))
       for (i in seq_len(nrow(df))) {
         r <- df$.row[i]
+        valid <- !is.na(s[i]) && !is.na(e[i]) && e[i] >= s[i]
+        if (valid && e[i] < DATE_MIN && e[i] >= DATE_FLOOR) { keep[i] <- FALSE; next }   # old leave: ignored, no message
         if (is.na(cc$Employee[i]) || !(low(cc$Employee[i]) %in% known_emps)) {
           E(sprintf("Personal holidays row %d: employee '%s' is not on the Employees sheet or in the app.", r, cc$Employee[i]))
         }
-        if (is.na(s[i]) || is.na(e[i]) || e[i] < s[i]) E(sprintf("Personal holidays row %d: Start date and End date must be valid dates, end on or after start.", r))
+        if (!valid) E(sprintf("Personal holidays row %d: Start date and End date must be valid dates, end on or after start.", r))
+        else if (s[i] < DATE_FLOOR || e[i] > DATE_MAX) E(sprintf("Personal holidays row %d: dates must be between %s.", r, date_range_text()))
       }
-      leave <- data.frame(employee = cc$Employee, start = s, end = e, stringsAsFactors = FALSE)
+      leave <- data.frame(employee = cc$Employee, start = s, end = e, stringsAsFactors = FALSE)[keep, , drop = FALSE]
     }
   }
 
@@ -261,6 +265,7 @@ parse_import <- function(path) {
         if (is.na(title[i])) E(sprintf("Projects row %d: Project title is empty.", r))
         if (!is.na(code[i]) && !grepl("^[A-Za-z0-9]+$", code[i])) E(sprintf("Projects row %d: ID '%s' may only contain letters and numbers.", r, code[i]))
         if (is.na(s[i]) || is.na(e[i]) || e[i] < s[i]) E(sprintf("Projects row %d: Start date and End date must be valid dates, end on or after start.", r))
+        else if (s[i] < DATE_MIN || e[i] > DATE_MAX) E(sprintf("Projects row %d: dates must be between %s.", r, date_range_text()))
         if (!is.na(stat[i]) && is.na(status[i])) E(sprintf("Projects row %d: Status '%s' must be Ongoing, Incoming, Completed or Removed.", r, stat[i]))
         if (!is.na(type[i]) && !(low(type[i]) %in% known_types)) E(sprintf("Projects row %d: Project type '%s' is not on the Project types sheet or in the app.", r, type[i]))
         if (!is.na(pm[i]) && !(low(pm[i]) %in% known_emps)) E(sprintf("Projects row %d: PM '%s' is not on the Employees sheet or in the app.", r, pm[i]))

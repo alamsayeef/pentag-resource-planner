@@ -189,9 +189,9 @@ mod_overview_server <- function(id, data_version, store) {
                     selected = as.character(p$pm_id %or% "")),
         selectInput(ns("f_pd"), "PD", choices = people_choices(emps, p$pd_id, "\u2014 None \u2014"),
                     selected = as.character(p$pd_id %or% "")),
-        dateInput(ns("f_start"), "Start date", value = p$start_date %or% as.character(Sys.Date()),
+        dateInput(ns("f_start"), "Start date", value = p$start_date %or% as.character(Sys.Date()), min = DATE_MIN, max = DATE_MAX,
                   format = "dd/mm/yyyy", weekstart = 1),
-        dateInput(ns("f_end"), "End date", value = p$end_date %or% as.character(Sys.Date() + 90),
+        dateInput(ns("f_end"), "End date", value = p$end_date %or% as.character(Sys.Date() + 90), min = DATE_MIN, max = DATE_MAX,
                   format = "dd/mm/yyyy", weekstart = 1),
         footer = tagList(modalButton("Cancel"), actionButton(ns("save"), "Save", class = "btn-primary"))
       )
