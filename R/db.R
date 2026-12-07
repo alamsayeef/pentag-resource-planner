@@ -117,6 +117,35 @@ db_tx <- function(fn) {
 }
 
 # Create tables and defaults on first run. On an already-set-up database this is ONE quick query.
+# Bump this when the tables change in a way an older database cannot cope with, and add a migration in sql/migrations/.
+SCHEMA_VERSION <- 2L
+
+# An existing database must match this app's tables, otherwise stop at start-up with a clear message instead of failing later.
+# Databases made before schema_version existed: v2 ones (they have employee_fte) are stamped, v1 ones are refused.
+check_schema_version <- function(con) {
+  v <- con_query(con, "SELECT value FROM app_config WHERE key = 'schema_version'")$value
+  v <- if (length(v)) suppressWarnings(as.integer(v[1])) else NA_integer_
+  if (is.na(v)) {
+    has_fte <- tryCatch({ con_query(con, "SELECT 1 FROM employee_fte WHERE 1 = 0"); TRUE }, error = function(e) FALSE)
+    if (has_fte) {
+      try(con_exec(con, "INSERT OR IGNORE INTO app_config (key, value) VALUES (?, ?)", list("schema_version", as.character(SCHEMA_VERSION))),
+          silent = TRUE)   # stamping is a convenience: a read-only database must still start
+      return(invisible(TRUE))
+    }
+    v <- 1L
+  }
+  if (v < SCHEMA_VERSION) {
+    stop("This database was created by an older version of the app (schema ", v, ", this app needs ", SCHEMA_VERSION, "). ",
+         "Postgres/Supabase: run sql/migrations/001_v1_existing_supabase.sql once. ",
+         "Local SQLite: there is no automatic upgrade; export a backup, move data/pentag.sqlite aside and import the backup into the new file.",
+         call. = FALSE)
+  }
+  if (v > SCHEMA_VERSION) {
+    stop("This database was created by a newer version of the app (schema ", v, ", this app understands ", SCHEMA_VERSION, "). Update the app.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 db_init <- function() {
   if (!is_postgres()) dir.create(dirname(db_path()), showWarnings = FALSE, recursive = TRUE)
   con <- db_acquire()
@@ -128,7 +157,7 @@ db_init <- function() {
     as.numeric(con_query(con, "SELECT CAST(COUNT(*) AS INTEGER) AS n FROM roles")$n) > 0,
     error = function(e) if (grepl("does not exist|no such table", conditionMessage(e), ignore.case = TRUE)) FALSE else stop(e)
   )
-  if (ready) return(invisible(TRUE))
+  if (ready) return(check_schema_version(con))
   
   schema_file <- if (is_postgres()) "postgres_schema.sql" else "schema.sql"
   lines <- readLines(file.path("sql", schema_file), warn = FALSE)
@@ -136,7 +165,8 @@ db_init <- function() {
   stmts <- trimws(strsplit(paste(lines, collapse = "\n"), ";", fixed = TRUE)[[1]])
   for (s in stmts[nzchar(stmts)]) DBI::dbExecute(con, s) # real errors stop start-up with a clear message
   
-  for (kv in list(c("standard_hours_per_day", "7.3"), c("rag_green_max", "80"), c("rag_amber_max", "100"))) {
+  for (kv in list(c("standard_hours_per_day", "7.3"), c("rag_green_max", "80"), c("rag_amber_max", "100"),
+                  c("schema_version", as.character(SCHEMA_VERSION)))) {
     con_exec(con, "INSERT OR IGNORE INTO app_config (key, value) VALUES (?, ?)", list(kv[1], kv[2]))
   }
   

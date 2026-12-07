@@ -30,3 +30,27 @@ test_that("the Excel template has headers only, no sample rows", {
   expect_equal(names(readxl::read_excel(f, sheet = "Projects")),
                c("ID", "Project title", "Project type", "Status", "PM", "PD", "Start date", "End date"))
 })
+test_that("start-up checks the schema version: new and v2 databases pass, v1 and newer ones are refused", {
+  skip_if_not_installed("RSQLite")
+  old_wd <- setwd(normalizePath(testthat::test_path("..", "..")))
+  old_db <- Sys.getenv("PENTAG_DB", unset = NA)
+  on.exit({ db_close(); setwd(old_wd); if (is.na(old_db)) Sys.unsetenv("PENTAG_DB") else Sys.setenv(PENTAG_DB = old_db) })
+  Sys.setenv(PENTAG_DB = tempfile(fileext = ".sqlite"))
+  version <- function() db_read("SELECT value FROM app_config WHERE key = 'schema_version'")$value
+  restart <- function() { db_close(); db_init() }
+
+  db_init()
+  expect_equal(version(), as.character(SCHEMA_VERSION))   # a new database is stamped
+  expect_silent(restart())                                  # and starts again
+
+  db_write("DELETE FROM app_config WHERE key = 'schema_version'")   # a v2 database from before the stamp existed
+  restart()
+  expect_equal(version(), as.character(SCHEMA_VERSION))
+
+  db_write("DELETE FROM app_config WHERE key = 'schema_version'")   # a v1 database: no employee_fte table
+  db_write("DROP TABLE employee_fte")
+  expect_error(restart(), "older version")
+
+  db_write("INSERT OR REPLACE INTO app_config (key, value) VALUES ('schema_version', '99')")
+  expect_error(restart(), "newer version")
+})
