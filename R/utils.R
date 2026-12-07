@@ -54,7 +54,7 @@ current_month <- function(today = Sys.Date()) format(as.Date(format(today, "%Y-%
 # Text inside one heatmap cell. m = one row of a monthly table (available, load, util, spare, rag)
 cell_text <- function(m, mode = "util") {
   if (mode == "spare") {
-    return(if (m$available <= 0 && m$load <= 0) "n/a" else sprintf("%.0f", m$spare))
+    return(if (m$available <= 0 && m$load <= 0) "n/a" else sprintf("%.0f", round(m$spare) + 0))   # + 0 turns a negative zero (-0.4 rounds to -0) into 0
   }
   if (m$rag == "UNAVAILABLE") return("n/a")
   if (m$available <= 0) return("no capacity")

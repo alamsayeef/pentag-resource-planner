@@ -35,3 +35,9 @@ test_that("skipping the per-project rows (Team tab) gives the same monthly table
   expect_equal(nrow(full$projects), 1)
   expect_null(lean$projects)
 })
+test_that("spare hours text never shows -0", {
+  m <- function(spare) data.frame(available = 50, load = 50 - spare, util = 100, spare = spare, rag = "AMBER")
+  expect_equal(cell_text(m(-0.4), "spare"), "0")
+  expect_equal(cell_text(m(-0.6), "spare"), "-1")
+  expect_equal(cell_text(m(12.4), "spare"), "12")
+})
