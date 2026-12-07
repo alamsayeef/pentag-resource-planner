@@ -113,7 +113,7 @@ mod_employee_server <- function(id, data_version, store) {
             )
           )
         ),
-        heatmap_legend()
+        heatmap_legend(store$config())
       )
     })
   })

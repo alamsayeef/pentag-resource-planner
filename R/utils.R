@@ -147,11 +147,14 @@ heat_cell <- function(m, mode = "util") {
   )
 }
 
-heatmap_legend <- function() {
+# cfg = the settings list (store$config()): the legend shows the limits the colours really use
+heatmap_legend <- function(cfg = list(rag_green_max = 80, rag_amber_max = 100)) {
+  g <- format(cfg$rag_green_max, trim = TRUE)
+  a <- format(cfg$rag_amber_max, trim = TRUE)
   htmltools::div(
     class = "legend",
-    htmltools::span(class = "rag-GREEN", "\u2264 80%"), htmltools::span(class = "rag-AMBER", "81\u2013100%"),
-    htmltools::span(class = "rag-RED", "> 100%"), htmltools::span(class = "rag-UNAVAILABLE", "No available hours"),
+    htmltools::span(class = "rag-GREEN", paste0("\u2264 ", g, "%")), htmltools::span(class = "rag-AMBER", paste0("> ", g, "% to ", a, "%")),
+    htmltools::span(class = "rag-RED", paste0("> ", a, "%")), htmltools::span(class = "rag-UNAVAILABLE", "No available hours"),
     htmltools::span(class = "has-leave legend-leave", "Diagonal lines = on leave that month")
   )
 }

@@ -61,7 +61,7 @@ mod_team_server <- function(id, data_version, store) {
             tags$tbody(rows)
           )
         ),
-        heatmap_legend()
+        heatmap_legend(store$config())
       )
     })
   })

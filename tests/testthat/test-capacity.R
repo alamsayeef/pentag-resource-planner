@@ -41,3 +41,8 @@ test_that("spare hours text never shows -0", {
   expect_equal(cell_text(m(-0.6), "spare"), "-1")
   expect_equal(cell_text(m(12.4), "spare"), "12")
 })
+test_that("the heatmap legend shows the configured limits", {
+  txt <- function(cfg) paste(vapply(heatmap_legend(cfg)$children, function(x) paste(as.character(x$children[[1]]), collapse = ""), ""), collapse = " | ")
+  expect_match(txt(list(rag_green_max = 70, rag_amber_max = 90)), "70%.*70% to 90%.*> 90%")
+  expect_match(txt(list(rag_green_max = 80, rag_amber_max = 100)), "80%.*80% to 100%.*> 100%")
+})
