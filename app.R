@@ -35,10 +35,6 @@ ui <- function(request) page_navbar(
   theme = theme,
   fillable = FALSE, # normal page flow: every card grows to fit its content, nothing scrolls inside a card
   header = tags$head(
-    # fonts load in parallel with the page instead of blocking inside custom.css
-    tags$link(rel = "preconnect", href = "https://fonts.googleapis.com"),
-    tags$link(rel = "preconnect", href = "https://fonts.gstatic.com", crossorigin = NA),
-    tags$link(rel = "stylesheet", href = "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap"),
     tags$link(rel = "stylesheet", href = "custom.css")
   ),
   nav_panel("Overview", div(class = "page-wrap", mod_overview_ui("overview"))),

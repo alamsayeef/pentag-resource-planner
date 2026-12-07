@@ -68,7 +68,12 @@ safe_run <- function(expr) {
     TRUE
   }, error = function(e) {
     msg <- conditionMessage(e)
-    if (grepl("unique|duplicate key", msg, ignore.case = TRUE)) msg <- "That name or ID is already in use."
+    if (grepl("unique|duplicate key", msg, ignore.case = TRUE)) {
+      msg <- "That name or ID is already in use."
+    } else if (grepl("SQLSTATE|constraint|syntax error|violates|Failed to|does not exist|no such|connection|RSQLite|RPostgres|pool", msg, ignore.case = TRUE)) {
+      message("Database error: ", msg)   # full text for the server log only; users get a plain sentence
+      msg <- "Could not save that change. Nothing was changed. Please try again, and tell the app owner if it keeps happening."
+    }
     shiny::showNotification(msg, type = "error", duration = 8)
     FALSE
   })
@@ -101,7 +106,7 @@ inline_number <- function(input_id, payload, value, min = 0, max = NULL, step = 
   )
 }
 
-inline_select <- function(input_id, payload, choices, selected = "", placeholder = "Select\u2026") {
+inline_select <- function(input_id, payload, choices, selected = "", placeholder = "Select...") {
   vals <- unname(choices)
   labs <- names(choices)
   opts <- lapply(seq_along(vals), function(i) {

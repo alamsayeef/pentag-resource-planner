@@ -32,3 +32,16 @@ test_that("an import that fails on its last row changes nothing, and the same da
   expect_equal(res$projects, 2)
   expect_equal(unname(after[c("roles", "employees", "project_types", "projects")] - before[c("roles", "employees", "project_types", "projects")]), c(1, 1, 1, 2))
 })
+test_that("renaming a role to the name of a removed role gives a clear message", {
+  skip_if_not_installed("RSQLite")
+  old_wd <- setwd(normalizePath(testthat::test_path("..", "..")))
+  old_db <- Sys.getenv("PENTAG_DB", unset = NA)
+  on.exit({ db_close(); setwd(old_wd); if (is.na(old_db)) Sys.unsetenv("PENTAG_DB") else Sys.setenv(PENTAG_DB = old_db) })
+  Sys.setenv(PENTAG_DB = tempfile(fileext = ".sqlite"))
+  db_init()
+  ids <- db_read("SELECT id, name FROM roles WHERE system_key IS NULL ORDER BY id")$id
+  repo_role_remove(ids[2])
+  gone <- db_read("SELECT name FROM roles WHERE id = ?", list(ids[2]))$name
+  expect_error(repo_role_rename(ids[1], tolower(gone)), "removed role is already called that")
+  expect_silent(repo_role_rename(ids[1], "Brand new name"))
+})

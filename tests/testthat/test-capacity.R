@@ -46,3 +46,16 @@ test_that("the heatmap legend shows the configured limits", {
   expect_match(txt(list(rag_green_max = 70, rag_amber_max = 90)), "70%.*70% to 90%.*> 90%")
   expect_match(txt(list(rag_green_max = 80, rag_amber_max = 100)), "80%.*80% to 100%.*> 100%")
 })
+
+test_that("safe_run hides raw database errors but keeps plain messages", {
+  shown <- NULL
+  notify <- function(msg, ...) shown <<- msg
+  testthat::with_mocked_bindings(
+    {
+      expect_false(safe_run(stop("Failed to fetch row: UNIQUE constraint failed: roles.name")));  expect_match(shown, "already in use")
+      expect_false(safe_run(stop("Failed to prepare query: no such table: roles")));              expect_match(shown, "Nothing was changed"); expect_false(grepl("no such table", shown))
+      expect_false(safe_run(stop("The PM and PD roles can't be removed.")));                       expect_equal(shown, "The PM and PD roles can't be removed.")
+    },
+    showNotification = notify, .package = "shiny"
+  )
+})

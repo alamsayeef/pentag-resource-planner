@@ -9,7 +9,7 @@ mod_project_ui <- function(id) {
         div(
           class = "filter-bar",
           strong("Select project:"),
-          selectInput(ns("status"), "Status", choices = c("Select status\u2026" = "", PLANNING_STATUSES), width = "200px"),
+          selectInput(ns("status"), "Status", choices = c("Select status..." = "", PLANNING_STATUSES), width = "200px"),
           selectInput(ns("project"), "Project", choices = c("Select a status first" = ""), width = "300px")
         )
       )
@@ -37,7 +37,7 @@ mod_project_server <- function(id, data_version, store) {
       p <- p[p$status == st, , drop = FALSE]
       p <- p[order(p$name), , drop = FALSE]
       labels <- ifelse(is.na(p$code) | p$code == "", p$name, paste0(p$code, " \u2014 ", p$name))
-      ch <- c("Select project\u2026" = "", stats::setNames(as.character(p$id), labels))
+      ch <- c("Select project..." = "", stats::setNames(as.character(p$id), labels))
       cur <- isolate(input$project)
       updateSelectInput(session, "project", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else "")
     })
@@ -169,7 +169,7 @@ mod_project_server <- function(id, data_version, store) {
             lab, hrs,
             tags$td(colspan = 7, inline_select(
               ns("assign"), sprintf("role: %d", r$role_id), id_choices(cand),
-              placeholder = if (none_yet) "Unassigned \u2014 add employee\u2026" else "+ Add employee\u2026"
+              placeholder = if (none_yet) "Unassigned \u2014 add employee..." else "+ Add employee..."
             ))
           )
         }

@@ -36,7 +36,7 @@ mod_input_ui <- function(id) {
       class = "mb-3",
       card_hdr("Personal holidays", "Pick an employee, then add date ranges. Weekends inside a range are skipped automatically."),
       card_body(
-        selectInput(ns("leave_emp"), "Employee", choices = c("Select employee\u2026" = ""), width = "260px"),
+        selectInput(ns("leave_emp"), "Employee", choices = c("Select employee..." = ""), width = "260px"),
         uiOutput(ns("leave_ui"))
       )
     ),
@@ -225,7 +225,7 @@ mod_input_server <- function(id, data_version, store) {
     observe({
       e <- store$employees()
       cur <- isolate(input$leave_emp)
-      ch <- c("Select employee\u2026" = "", id_choices(e))
+      ch <- c("Select employee..." = "", id_choices(e))
       updateSelectInput(session, "leave_emp", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else "")
     })
     leave_v <- reactiveVal(0)

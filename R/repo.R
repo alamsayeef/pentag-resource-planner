@@ -56,7 +56,12 @@ repo_role_add <- function(name) {
   })
 }
 
-repo_role_rename <- function(id, name) repo_update("roles", id, list(name = name), "name")
+repo_role_rename <- function(id, name) {
+  # a removed role keeps its name reserved (history), so say so instead of a vague "already in use"
+  gone <- db_read("SELECT id FROM roles WHERE lower(name) = lower(?) AND id <> ? AND is_active = 0", list(name, id))
+  if (nrow(gone) > 0) stop("A removed role is already called that. Add a role with that name to bring it back, or pick another name.")
+  repo_update("roles", id, list(name = name), "name")
+}
 
 # Deactivates the role (history kept). PM and PD can't be removed.
 repo_role_remove <- function(id) {

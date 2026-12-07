@@ -10,8 +10,8 @@ mod_employee_ui <- function(id) {
         div(
           class = "filter-bar",
           strong("Select employee:"),
-          selectInput(ns("employee"), "Employee", choices = c("Select employee\u2026" = ""), width = "240px"),
-          selectInput(ns("status"), "Project status", choices = c("Select status\u2026" = "", STATUS_SCOPES), width = "200px"),
+          selectInput(ns("employee"), "Employee", choices = c("Select employee..." = ""), width = "240px"),
+          selectInput(ns("status"), "Project status", choices = c("Select status..." = "", STATUS_SCOPES), width = "200px"),
           selectInput(ns("from"), "Heatmap starts", choices = month_choices(), selected = current_month(), width = "160px")
         )
       ),
@@ -36,7 +36,7 @@ mod_employee_server <- function(id, data_version, store) {
 
     observe({
       e <- active_only(store$employees())
-      ch <- c("Select employee\u2026" = "", id_choices(e))
+      ch <- c("Select employee..." = "", id_choices(e))
       cur <- isolate(input$employee)
       updateSelectInput(session, "employee", choices = ch, selected = if (!is.null(cur) && cur %in% ch) cur else "")
     })
